@@ -1,0 +1,125 @@
+#pragma once
+#include "Common.h"
+
+class PassengerList{//装乘客的有序链表 和  初始从按序号来排文件转为按时间排序的乘客链表
+private:
+    struct Node{
+        Passenger data;
+        Node *next = nullptr;
+    };
+    Node *head;
+    int len=0;
+public:
+    PassengerList(){
+        head = new Node();//建个头结点
+    }
+    ~PassengerList() {//从头删到尾
+        while (head != nullptr) {
+            Node* tmp = head;
+            head = head->next;
+            delete tmp;
+        }
+    }
+    //按时间上电梯
+    void insertByTime (const Passenger &val){
+        Node *p=head;
+        while(p->next!=nullptr && p->next->data.arriveTime<=val.arriveTime){
+            p=p->next;
+        }
+        Node *node =new Node();
+        node->data=val;
+        node->next=p->next;
+        p->next=node;
+        len++;
+    }
+    // 按目标楼层从小到大有序插入（给电梯上客用）
+    void insertByFloor(const Passenger &val) {
+        Node *p = head;
+        while (p->next != nullptr && p->next->data.targetFloor <= val.targetFloor) {
+            p = p->next;
+        }
+        Node *node = new Node();
+        node->data = val;
+        node->next = p->next;
+        p->next = node;
+        len++;
+    }
+
+    // 判断梯内有没有乘客要去比 floor 更高的楼层（上行判调头）
+    bool hasFloorAbove(int floor) const {
+        for (Node *p = head->next; p != nullptr; p = p->next) {
+            if (p->data.targetFloor > floor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 判断梯内有没有乘客要去比 floor 更低的楼层（下行判调头）
+    bool hasFloorBelow(int floor) const {
+        for (Node *p = head->next; p != nullptr; p = p->next) {
+            if (p->data.targetFloor < floor) {
+                return true;
+            }
+        }
+        return false;
+    }
+    //把带时间排序的有序链表弹出给队列
+    bool popFront(Passenger &out){  
+        if(head->next==nullptr) return false;
+        Node *tmp=head->next;
+        out=tmp->data;//保存弹出数据,用于插入队列
+        head->next=tmp->next;
+        delete tmp;
+        len--;
+        return true;
+    }
+    //让乘客按楼层下电梯
+    int removeByFloor(int floor) {
+        Node* p = head;
+        int count = 0;
+        while (p->next != nullptr) {
+            if (p->next->data.targetFloor == floor) {
+                Node* tmp = p->next;
+                p->next = tmp->next;
+                delete tmp;
+                len--;
+                count++;
+            } else{
+                p = p->next;
+            }
+        }
+        return count;
+    }
+    
+    bool empty() const { return len == 0; }
+    int size() const { return len; }
+    const Passenger& front() const { return head->next->data; }
+};
+/*  使用循环队列进行练习*/
+class FloorQueue{
+private:
+    Passenger data[200];
+    int front=0;
+    int rear=0;
+    int len=0;
+public:
+    void push(const Passenger &p){
+        data[rear]=p;
+        rear=(rear+1)%200;
+        len++;
+    }
+    bool pop(Passenger &out){
+        if(len == 0) return false;
+        out=data[front];
+        front=(front+1)%200;
+        len--;
+        return true;
+    }
+    const Passenger &getFront() const{
+        return data[front];
+    }
+    bool empty() const{return len==0;}
+    int size() const{return len;}
+};
+
