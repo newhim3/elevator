@@ -4,10 +4,10 @@
 
 class Floor{
     private:
-    int floorNum;          //这个电梯的编号；
+    int floorNum;          //楼层数
     FloorQueue upQueue;    
     FloorQueue downQueue;  //
-    int usageCount;        //记录这个电梯今天载了多少人。
+    int usageCount;        //记录这个楼层今天载了多少人。
 public:
     Floor(int num=1);//带默认参数的构造函数
     void setFloorNum(int num);
