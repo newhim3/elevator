@@ -96,7 +96,57 @@ public:
     int size() const { return len; }
     const Passenger& front() const { return head->next->data; }
 };
-/*  使用循环队列进行练习*/
+
+//链表队列
+class FloorQueue{
+private:
+    struct Node{
+        Passenger data;
+        Node *next = nullptr;
+    };
+    Node *head;
+    Node *rear;
+    int len=0;
+public:
+    FloorQueue(){
+        head = new Node();//建个头结点
+        rear=head;
+    }
+    ~FloorQueue() {//从头删到尾
+        while (head != nullptr) {
+            Node* tmp = head;
+            head = head->next;
+            delete tmp;
+        }
+    }
+    void push(const Passenger &p){
+        Node *node =new Node();
+        node->data=p;
+        node->next=nullptr;
+        rear->next=node;
+        rear=rear->next;
+        len++;
+    }
+    bool pop(Passenger &out){
+        if(len==0){return false;}
+        Node *tmp=head->next;
+        out=tmp->data;
+        head->next = tmp->next;
+        if (rear == tmp) {// 删除最后一个乘客特殊考虑
+            rear = head;
+        }
+        delete tmp;
+        len--;
+        return true;
+    }
+    bool empty() const{return len==0;}
+    int size() const{return len;}
+    const Passenger &getFront(){
+        return head->next->data;
+    }
+};
+
+/*  使用循环队列进行练习
 class FloorQueue{
 private:
     Passenger data[200];
@@ -122,4 +172,4 @@ public:
     bool empty() const{return len==0;}
     int size() const{return len;}
 };
-
+*/
