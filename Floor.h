@@ -3,17 +3,18 @@
 #include "DataStructures.h"
 
 class Floor{
-    private:
-    int floorNum;          //楼层数
-    FloorQueue upQueue;    
-    FloorQueue downQueue;  //
-    int usageCount;        //记录这个楼层今天载了多少人。
+private:
+    int floorNum;
+    FloorQueue upQueue;
+    FloorQueue downQueue;
+    int usageCount;
 public:
     Floor(int num=1);//带默认参数的构造函数
     void setFloorNum(int num);
-    int getFloorNum()const;
-    // 把这个乘客添加到这个这个电梯里面
-    void addPassenger(const Passenger &p);
+    int getFloorNum() const;
+
+    // 1. 乘客到达本层：自动判断进上行队还是下行队
+    void addPassenger(const Passenger& p);
 
     // 2. 清理等太久（超过 T 秒）的乘客，返回被踢走的人数
     int removeTimeout(int now, int maxWaitTime);
@@ -29,5 +30,4 @@ public:
     int getDownCount() const;
     void addUsage(int n = 1);
     int getUsageCount() const;
-
 };

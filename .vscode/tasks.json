@@ -9,6 +9,8 @@
                 "-g",
                 "-std=c++14",
                 "${workspaceFolder}/main.cpp",
+                "${workspaceFolder}/Elevator.cpp",
+                "${workspaceFolder}/Floor.cpp",
                 "-o",
                 "${workspaceFolder}/main.exe"
             ],

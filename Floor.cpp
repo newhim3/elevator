@@ -17,10 +17,10 @@ void Floor::addPassenger(const Passenger &p){
     if(p.targetFloor<p.startFloor)downQueue.push(p);
 }
 //返回这个超时的人数
-int Floor::removeTimeout(int now,int maxWaitTime){
-   int timeoutCount=0;
-   Passenger tmp;
-   while(!upQueue.empty()&&(now-upQueue.getFront().arriveTime>maxWaitTime)){
+int Floor::removeTimeout(int now,int maxWaitTime){ //传当前时刻
+    int timeoutCount=0;
+    Passenger tmp;
+    while(!upQueue.empty()&&(now-upQueue.getFront().arriveTime>maxWaitTime)){
         upQueue.pop(tmp);
         timeoutCount++;
     }
@@ -29,6 +29,8 @@ int Floor::removeTimeout(int now,int maxWaitTime){
         timeoutCount++;
     }
   return timeoutCount;
+    //stats.recordTimeout(tmp); // 当场存档，不怕下一圈被覆盖
+    return timeoutCount; // 把本秒踢掉的总人数返回给调用者
 }
 
 bool Floor::hasWaiting(Direction dir) const{
