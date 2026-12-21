@@ -91,8 +91,8 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
             inCnt++;
         }
         if(inCnt>0){
-            floors[currentFloor].addUsage(inCnt);//本层使用人数加上上车人数
-            isReturningToOne=false; //回一层路上顺路接到人，转为正常载客
+            floors[currentFloor].addUsage(inCnt);// 本层使用人数加上上车人数
+            isReturningToOne=false;// 回一层路上顺路接到人，转为正常载客
         }
     }
 
@@ -109,18 +109,19 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
         moveTimer=0;
     }
     else if(dispatchTarget !=-1){
-        dir=(dispatchTarget > currentFloor) ? DIR_UP : DIR_DOWN;
+        if(dispatchTarget>currentFloor){dir=DIR_UP;}
+        else{dir=DIR_DOWN;}
         idleTimer=0;
         isMoving=true;
         moveTimer=0;
     }
     else{
-        dir=DIR_IDLE;  // 彻底空闲时方向归零
+        dir=DIR_IDLE;// 彻底空闲时方向归零
         if (currentFloor == 1){
-            idleTimer=0; //已经在 1 楼待命了，不计时，也不会掉到 0 楼
+            idleTimer=0;//已经在1楼待命了不计时也不会掉到0楼
         }else{
-            idleTimer++;   // 只有在 2~14 层发呆才 +1 秒
-            if(idleTimer >= MAX_IDLE_TIME){ // 发呆满 10 秒，自动回 1 层
+            idleTimer++;// 只有在2~14层发呆才+1秒
+            if(idleTimer >= MAX_IDLE_TIME){// 发呆满10秒，自动回1层
                 dispatchTarget=1;
                 isReturningToOne=true;
                 dir=DIR_DOWN;
