@@ -36,5 +36,5 @@ public:
     void assignTarget(int floor);
 
     // 核心：每秒推进一次状态
-    void stepOneSecond(Floor floors[], int now);
+    void stepOneSecond(Floor floors[],int now);
 };
