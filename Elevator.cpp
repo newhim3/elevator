@@ -1,30 +1,30 @@
 #include "Elevator.h"
 //构造函数
-Elevator::Elevator(int id) {
+Elevator::Elevator(int id){
     this->id=id;
-    currentFloor = 1;
+    currentFloor=1;
     dir=DIR_IDLE;
-    dispatchTarget = -1;//没派单为-1
-    isReturningToOne = false;
+    dispatchTarget=-1;//没派单为-1
+    isReturningToOne=false;
     isMoving=false;
-    moveTimer = 0;
-    idleTimer = 0;
-    servedCount = 0;
+    moveTimer=0;
+    idleTimer=0;
+    servedCount=0;
 }
 void Elevator::setId(int id){this->id=id;}
 int Elevator::getId() const{return id;}
 int Elevator::getCurrentFloor()const{return currentFloor; }
-Direction Elevator::getDir() const {return dir; }
-int Elevator::getDispatchTarget() const { return dispatchTarget; }
-int Elevator::getRiderCount() const { return riders.size(); }
-int Elevator::getServedCount() const {return servedCount; }
+Direction Elevator::getDir() const{return dir; }
+int Elevator::getDispatchTarget() const{return dispatchTarget;}
+int Elevator::getRiderCount() const{return riders.size();}
+int Elevator::getServedCount() const{return servedCount;}
 
 bool Elevator::isFull() const{
     return riders.size()>=MAX_CAPACITY;
 }
 
 bool Elevator::isIdle() const{
-    return dir==DIR_IDLE && riders.empty() && dispatchTarget==-1;
+    return (dir==DIR_IDLE && riders.empty()) && (dispatchTarget==-1);
 }
 
 bool Elevator::isAvailableForDispatch() const{
@@ -43,18 +43,17 @@ void Elevator::assignTarget(int floor){
         dir=DIR_DOWN;
         if(!isMoving){isMoving=true; moveTimer=0;}
     }
-    //等于不动
+    //等于则不动，不需要操作
 }
 void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走一秒
-   
+
    //阶段一：在楼层中移动
    
     if(isMoving){
         moveTimer++;
-        if(moveTimer<MOVE_TIME){
-            return;
-        }
-        currentFloor+=(dir==DIR_UP?1:-1);
+        if(moveTimer<MOVE_TIME){return;}
+        if(dir==DIR_UP){currentFloor++;}
+        else{currentFloor--;}
         isMoving=false;
         moveTimer=0;
     }
@@ -73,7 +72,7 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
         isReturningToOne=false;
     }
 
-    if(riders.empty()&& dispatchTarget==-1){
+    if(riders.empty() && dispatchTarget==-1){
         if(floors[currentFloor].hasWaiting(DIR_UP)){
             dir=DIR_UP;
         }else if(floors[currentFloor].hasWaiting(DIR_DOWN)){
@@ -82,7 +81,7 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
             dir=DIR_IDLE;
         }
     }
-    if(dir !=DIR_IDLE && !isFull()){
+    if(dir!=DIR_IDLE && !isFull()){
         int inCnt=0;
         Passenger p;
         while(!isFull() && floors[currentFloor].popPassenger(dir, p)){
@@ -98,6 +97,7 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
     }
 
     //阶段三 决定下一秒是走还是发呆
+
     if(!riders.empty()){
         if(dir==DIR_UP && !riders.hasFloorAbove(currentFloor)){
             dir=DIR_DOWN;
@@ -109,24 +109,24 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
         moveTimer=0;
     }
     else if(dispatchTarget !=-1){
-        dir = (dispatchTarget > currentFloor) ? DIR_UP : DIR_DOWN;
-        idleTimer = 0;
-        isMoving = true;
-        moveTimer = 0;
+        dir=(dispatchTarget > currentFloor) ? DIR_UP : DIR_DOWN;
+        idleTimer=0;
+        isMoving=true;
+        moveTimer=0;
     }
     else{
-        dir = DIR_IDLE;  // 彻底空闲时方向归零
-        if (currentFloor == 1) {
-            idleTimer = 0; //已经在 1 楼待命了，不计时，也不会掉到 0 楼
-        } else {
+        dir=DIR_IDLE;  // 彻底空闲时方向归零
+        if (currentFloor == 1){
+            idleTimer=0; //已经在 1 楼待命了，不计时，也不会掉到 0 楼
+        }else{
             idleTimer++;   // 只有在 2~14 层发呆才 +1 秒
-            if (idleTimer >= MAX_IDLE_TIME) { // 发呆满 10 秒，自动回 1 层
-                dispatchTarget = 1;
-                isReturningToOne = true;
-                dir = DIR_DOWN;
-                idleTimer = 0;
-                isMoving = true;
-                moveTimer = 0;
+            if(idleTimer >= MAX_IDLE_TIME){ // 发呆满 10 秒，自动回 1 层
+                dispatchTarget=1;
+                isReturningToOne=true;
+                dir=DIR_DOWN;
+                idleTimer=0;
+                isMoving=true;
+                moveTimer=0;
             }
         }
     }
