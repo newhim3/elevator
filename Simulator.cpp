@@ -13,17 +13,17 @@ Simulator::Simulator(int maxWaitT){
         elevators[i].setId(i);
     }
 }
-void Simulator::setMaxWaitTime(int t) {
-    maxWaitTime = t;
+void Simulator::setMaxWaitTime(int t){
+    maxWaitTime=t;
 }
-void Simulator::addPassenger(const Passenger& p) {
+void Simulator::addPassenger(const Passenger& p){
     pendingList.insertByTime(p);
 }
 
 //每秒心跳函数
 void Simulator::tick(){
     Passenger p;
-    while(!pendingList.empty() && pendingList.front().arriveTime <=currentTime){
+    while(!pendingList.empty() && pendingList.front().arriveTime<=currentTime){
         pendingList.popFront(p);
         p.state=P_WAITING;
         floors[p.startFloor].addPassenger(p);
@@ -47,15 +47,13 @@ bool Simulator::isFloorCovered(int f,Direction reqDir) const{
     for(int i=0; i<ELEVATOR_NUM;i++){
         const Elevator& e=elevators[i];
 
-        if(e.isFull()) continue;
+        if(e.isFull()){continue;}
 
-        if(e.getDispatchTarget()==f){
-            return true;
-        } //已经有电梯领了
+        if(e.getDispatchTarget()==f){return true;}//已经有电梯领了
 
         if(e.getDir()==reqDir){
-            if (reqDir == DIR_UP && e.getCurrentFloor() <= f) return true;
-            if (reqDir == DIR_DOWN && e.getCurrentFloor() >= f) return true;
+            if(reqDir==DIR_UP && e.getCurrentFloor()<=f){return true;}
+            if(reqDir==DIR_DOWN && e.getCurrentFloor()>=f){return true;}
         }
     }
     return false;
@@ -108,10 +106,10 @@ bool Simulator::isFinished() const{
     return true;
 }
 
-int Simulator::getTime() const { return currentTime; }
-int Simulator::getMaxWaitTime() const { return maxWaitTime; }
-int Simulator::getTotalArrived() const { return totalArrived; }
-int Simulator::getTotalTimeout() const { return totalTimeout; }
-int Simulator::getPendingCount() const { return pendingList.size(); }
-const Elevator& Simulator::getElevator(int index) const { return elevators[index]; }
-const Floor& Simulator::getFloor(int floorNum) const { return floors[floorNum]; }
+int Simulator::getTime() const{return currentTime;}
+int Simulator::getMaxWaitTime() const{return maxWaitTime;}
+int Simulator::getTotalArrived() const{return totalArrived;}
+int Simulator::getTotalTimeout() const{return totalTimeout;}
+int Simulator::getPendingCount() const{return pendingList.size();}
+const Elevator& Simulator::getElevator(int index) const{return elevators[index];}
+const Floor& Simulator::getFloor(int floorNum) const{return floors[floorNum];}

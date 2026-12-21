@@ -6,7 +6,7 @@
 
 class Simulator {
 private:
-    Floor floors[MAX_FLOOR + 1];        
+    Floor floors[MAX_FLOOR+1];        
     Elevator elevators[ELEVATOR_NUM];   // 0~3 号共 4 部电梯
     PassengerList pendingList;          // 全天待到达乘客有序链表（按 arriveTime 升序）
 
@@ -22,7 +22,7 @@ private:
     void dispatchElevators();
 
 public:
-    Simulator(int maxWaitT = 60);       // 默认最大等待时间 T = 60 秒
+    Simulator(int maxWaitT=60);       // 默认最大等待时间 T = 60 秒
 
     // 1. 参数设置与数据装填
     void setMaxWaitTime(int t);
