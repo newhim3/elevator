@@ -17,12 +17,12 @@ int main() {
     }
 
     //自动弹出 2D 动画窗口！关闭窗口后自动打印报表，再进入下方菜单做增删改查
-    {
-        Simulator sim(maxWaitT);
-        dm.exportToSimulator(sim);
-        Visualizer2D::run(sim);
-        Stats::printReport(sim);
-    }
+    // {
+    //     Simulator sim(maxWaitT);
+    //     dm.exportToSimulator(sim);
+    //     Visualizer2D::run(sim);
+    //     Stats::printReport(sim);
+    // }
     while (true) {
         cout << "\n========= 东北大学办公楼电梯运行模拟系统 =========\n";
         cout << "当前乘客数: " << dm.size() << " 人 | 超时上限 T: " << maxWaitT << " 秒\n";
