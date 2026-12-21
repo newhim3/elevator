@@ -14,7 +14,7 @@ public:
     PassengerList(){
         head = new Node();//建个头结点
     }
-    ~PassengerList() {//从头删到尾
+    ~PassengerList(){//从头删到尾
         while (head != nullptr) {
             Node* tmp = head;
             head = head->next;
@@ -22,7 +22,7 @@ public:
         }
     }
     //按时间上电梯
-    void insertByTime (const Passenger &val){
+    void insertByTime(const Passenger &val){
         Node *p=head;
         while(p->next!=nullptr && p->next->data.arriveTime<=val.arriveTime){
             p=p->next;
@@ -35,21 +35,21 @@ public:
     }
     // 按目标楼层从小到大有序插入（给电梯上客用）
     void insertByFloor(const Passenger &val) {
-        Node *p = head;
-        while (p->next != nullptr && p->next->data.targetFloor <= val.targetFloor) {
-            p = p->next;
+        Node *p=head;
+        while ((p->next!=nullptr) && (p->next->data.targetFloor <= val.targetFloor)){
+            p=p->next;
         }
-        Node *node = new Node();
-        node->data = val;
-        node->next = p->next;
-        p->next = node;
+        Node *node=new Node();
+        node->data=val;
+        node->next=p->next;
+        p->next=node;
         len++;
     }
 
     // 判断梯内有没有乘客要去比 floor 更高的楼层（上行判调头）
-    bool hasFloorAbove(int floor) const {
-        for (Node *p = head->next; p != nullptr; p = p->next) {
-            if (p->data.targetFloor > floor) {
+    bool hasFloorAbove(int floor)const{
+        for (Node *p=head->next; p != nullptr; p=p->next) {
+            if (p->data.targetFloor>floor) {
                 return true;
             }
         }
@@ -57,7 +57,7 @@ public:
     }
 
     // 判断梯内有没有乘客要去比 floor 更低的楼层（下行判调头）
-    bool hasFloorBelow(int floor) const {
+    bool hasFloorBelow(int floor) const{
         for (Node *p = head->next; p != nullptr; p = p->next) {
             if (p->data.targetFloor < floor) {
                 return true;
@@ -67,7 +67,7 @@ public:
     }
     //把带时间排序的有序链表弹出给队列
     bool popFront(Passenger &out){  
-        if(head->next==nullptr) return false;
+        if(head->next==nullptr){return false;}
         Node *tmp=head->next;
         out=tmp->data;//保存弹出数据,用于插入队列
         head->next=tmp->next;
@@ -76,17 +76,18 @@ public:
         return true;
     }
     //让乘客按楼层下电梯
-    int removeByFloor(int floor) {
-        Node* p = head;
-        int count = 0;
-        while (p->next != nullptr) {
+    int removeByFloor(int floor){
+        Node* p=head;
+        int count=0;
+        while(p->next!=nullptr){
             if (p->next->data.targetFloor == floor) {
-                Node* tmp = p->next;
-                p->next = tmp->next;
+                Node* tmp=p->next;
+                p->next=tmp->next;
                 delete tmp;
                 len--;
                 count++;
-            } else{
+            }
+            else{
                 p = p->next;
             }
         }
@@ -104,22 +105,22 @@ public:
 
     // 按编号删除乘客
     bool removeById(int id) {
-        Node* p = head;
-        while (p->next != nullptr) {
-            if (p->next->data.id == id) {
-                Node* tmp = p->next;
-                p->next = tmp->next;
+        Node* p=head;
+        while (p->next!=nullptr) {
+            if (p->next->data.id==id) {
+                Node* tmp=p->next;
+                p->next=tmp->next;
                 delete tmp;
                 len--;
                 return true;
             }
-            p = p->next;
+            p=p->next;
         }
         return false;
     }
 
     // 清空所有乘客节点（保留虚拟头节点）
-    void clear() {
+    void clear(){
         while (head->next != nullptr) {
             Node* tmp = head->next;
             head->next = tmp->next;
@@ -129,12 +130,11 @@ public:
     }
 
     // 返回第一个真正的乘客节点指针（只读），供外部用普通 for 循环遍历
-    const Node* getFirst() const {
-        return head->next;
-    }
-    bool empty() const { return len == 0; }
-    int size() const { return len; }
-    const Passenger& front() const { return head->next->data; }
+    const Node* getFirst() const{return head->next;}
+    
+    bool empty() const{return len == 0;}
+    int size() const{return len;}
+    const Passenger& front() const{return head->next->data;}
 };
 
 //链表队列
@@ -149,18 +149,18 @@ private:
     int len=0;
 public:
     FloorQueue(){
-        head = new Node();//建个头结点
+        head=new Node();//建个头结点
         rear=head;
     }
     ~FloorQueue() {//从头删到尾
-        while (head != nullptr) {
-            Node* tmp = head;
-            head = head->next;
+        while(head != nullptr){
+            Node* tmp=head;
+            head=head->next;
             delete tmp;
         }
     }
     void push(const Passenger &p){
-        Node *node =new Node();
+        Node *node=new Node();
         node->data=p;
         node->next=nullptr;
         rear->next=node;
@@ -172,9 +172,7 @@ public:
         Node *tmp=head->next;
         out=tmp->data;
         head->next = tmp->next;
-        if (rear == tmp) {// 删除最后一个乘客特殊考虑
-            rear = head;
-        }
+        if(rear==tmp){rear=head;}// 删除最后一个乘客特殊情况
         delete tmp;
         len--;
         return true;

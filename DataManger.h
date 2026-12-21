@@ -4,16 +4,16 @@
 #include "DataStructures.h"
 #include "Simulator.h"
 
-class DataManager {
+class DataManager{
 private:
     PassengerList allPassengers; // 保存当前录入/维护的全天乘客有序链表
 
 public:
     // 1. 合法性校验（拦截楼层越界、同层起止、负数时间、ID 重复）
-    bool isValid(const Passenger& p, bool checkDuplicateId = true);
+    bool isValid(const Passenger& p, bool checkDuplicateId=true);
 
-    // 2. 三种输入方式：随机生成 / 文件读写 / 人工录入
-    void generateRandom(int count, int maxTime = 120, bool morningPeak = true);
+    // 2. 三种输入方式：随机生成、文件读写、人工录入
+    void generateRandom(int count, int maxTime=120, bool morningPeak=true);
     bool loadFromFile(const std::string& filename, int& loadedCnt, int& skippedCnt);
     bool saveToFile(const std::string& filename) const;
     bool addManual(const Passenger& p);
