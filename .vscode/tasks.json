@@ -8,13 +8,17 @@
             "args": [
                 "-fdiagnostics-color=always",
                 "-g",
-                "-std=c++14",
+                "-std=c++17",
                 "${fileDirname}/main.cpp",
                 "${fileDirname}/Elevator.cpp",
                 "${fileDirname}/Floor.cpp",
                 "${fileDirname}/Simulator.cpp",
+                "${fileDirname}/DataManager.cpp",
+                "${fileDirname}/Stats.cpp",
+                "${fileDirname}/Visualizer2D.cpp",
                 "-o",
-                "${fileDirname}/main.exe"
+                "${fileDirname}/main.exe",
+                "-lgdi32"
             ],
             "options": {
                 "cwd": "${fileDirname}"
