@@ -2,11 +2,12 @@
 #include "Common.h"
 
 class PassengerList{//装乘客的有序链表 和  初始从按序号来排文件转为按时间排序的乘客链表
-private:
+public:
     struct Node{
         Passenger data;
         Node *next = nullptr;
     };
+private:
     Node *head;
     int len=0;
 public:
@@ -91,7 +92,46 @@ public:
         }
         return count;
     }
-    
+    // 按编号查找乘客（找到返回指针可直接修改，找不到返回 nullptr）
+    Passenger* findById(int id) {
+        for (Node* p = head->next; p != nullptr; p = p->next) {
+            if (p->data.id == id) {
+                return &(p->data);
+            }
+        }
+        return nullptr;
+    }
+
+    // 按编号删除乘客
+    bool removeById(int id) {
+        Node* p = head;
+        while (p->next != nullptr) {
+            if (p->next->data.id == id) {
+                Node* tmp = p->next;
+                p->next = tmp->next;
+                delete tmp;
+                len--;
+                return true;
+            }
+            p = p->next;
+        }
+        return false;
+    }
+
+    // 清空所有乘客节点（保留虚拟头节点）
+    void clear() {
+        while (head->next != nullptr) {
+            Node* tmp = head->next;
+            head->next = tmp->next;
+            delete tmp;
+        }
+        len = 0;
+    }
+
+    // 返回第一个真正的乘客节点指针（只读），供外部用普通 for 循环遍历
+    const Node* getFirst() const {
+        return head->next;
+    }
     bool empty() const { return len == 0; }
     int size() const { return len; }
     const Passenger& front() const { return head->next->data; }
@@ -139,6 +179,7 @@ public:
         len--;
         return true;
     }
+    
     bool empty() const{return len==0;}
     int size() const{return len;}
     const Passenger &getFront(){
