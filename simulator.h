@@ -4,7 +4,10 @@
 #include "Floor.h"
 #include "Elevator.h"
 
+#include "Telemetry.h"
 class Simulator {
+    Telemetry metrics;
+    void sampleButtons();
 private:
     Floor floors[MAX_FLOOR + 1];        
     Elevator elevators[ELEVATOR_NUM];   // 0~3 号共 4 部电梯
@@ -30,6 +33,7 @@ public:
 
     // 2. 核心驱动：推进 1 秒 & 判断全天是否结束
     void tick();
+    const Telemetry& readings()const{return metrics;}
     bool isFinished() const;
 
     // 3. 只读查询接口（给后面的 UI 实时画面和 Stats 统计报表用）

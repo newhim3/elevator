@@ -86,6 +86,8 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
         Passenger p;
         while(!isFull() && floors[currentFloor].popPassenger(dir, p)){
             p.boardTime=now;
+            boardedSeconds+=now-p.arriveTime;
+            if(now-p.arriveTime>longest)longest=now-p.arriveTime;
             p.state=P_RIDING;
             riders.insertByFloor(p);
             inCnt++;

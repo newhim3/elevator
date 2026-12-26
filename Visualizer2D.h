@@ -5,7 +5,7 @@
 
 class Visualizer2D {
 public:
-    // 启动 Win32 GDI 2D 可视化仿真窗口，关闭窗口后返回控制台
+    // 启动 Win32 运行监控，关闭窗口后返回控制台
     static void run(Simulator& sim);
 };
 

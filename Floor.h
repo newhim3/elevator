@@ -29,4 +29,5 @@ public:
     int getDownCount() const;
     void addUsage(int n=1);
     int getUsageCount() const;
+    const FloorQueue& waiting(bool up) const { return up ? upQueue : downQueue; }
 };
