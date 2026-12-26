@@ -16,6 +16,8 @@ private:
     int idleTimer;
 
     PassengerList riders;
+    long long boardedSeconds=0;
+    int longest=0;
     int servedCount;//这部电梯今天一共送了多少人
 public:
     Elevator(int id=0);
@@ -28,6 +30,13 @@ public:
     int getDispatchTarget() const;
     int getRiderCount() const;
     int getServedCount() const;
+    long long waitSum()const{return boardedSeconds;}
+    int peakWait()const{return longest;}
+    // 只读遥测。界面自行保存数值，不持有链表中的节点。
+    int moveSeconds() const { return moveTimer; }
+    int idleSeconds() const { return idleTimer; }
+    bool returning() const { return isReturningToOne; }
+    const PassengerList& passengers() const { return riders; }
     bool isFull() const;
     bool isIdle() const;
     bool isAvailableForDispatch() const; // 空闲，或正在空梯回1层（可中途被叫走）

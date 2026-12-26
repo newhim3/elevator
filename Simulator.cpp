@@ -21,7 +21,17 @@ void Simulator::addPassenger(const Passenger& p) {
 }
 
 //每秒心跳函数
+void Simulator::sampleButtons(){
+    for(int f=1;f<=MAX_FLOOR;f++) for(auto dir:{DIR_UP,DIR_DOWN}){
+        int& start=metrics.on[f][dir==DIR_UP];
+        if(!floors[f].hasWaiting(dir)) start=0;
+        else if(!start) start=currentTime+1;
+    }
+}
 void Simulator::tick(){
+    // 上一帧中仍在排队的每个人，至本秒都多等了一秒。
+    metrics.wait+=metrics.queue;
+    metrics.queue=metrics.served=metrics.boarded=0;metrics.sum=0;
     Passenger p;
     while(!pendingList.empty() && pendingList.front().arriveTime <=currentTime){
         pendingList.popFront(p);
@@ -34,12 +44,23 @@ void Simulator::tick(){
         totalTimeout+=floors[f].removeTimeout(currentTime,maxWaitTime);
     }
 
+    sampleButtons();
     dispatchElevators();
 
     for(int i=0;i<ELEVATOR_NUM;i++){
-        elevators[i].stepOneSecond(floors,currentTime);
+        auto& car=elevators[i];
+        int from=car.getCurrentFloor();
+        bool empty=car.getRiderCount()==0;
+        car.stepOneSecond(floors,currentTime);
+        if(empty && car.getCurrentFloor()!=from)++metrics.empty;
+        metrics.served+=car.getServedCount();
+        metrics.boarded+=car.getRiderCount()+car.getServedCount();
+        metrics.sum+=car.waitSum();
+        if(car.peakWait()>metrics.peak)metrics.peak=car.peakWait();
     }
 
+    sampleButtons();
+    metrics.queue=totalArrived-totalTimeout-metrics.boarded;
     currentTime++;
 }
 
@@ -68,11 +89,15 @@ void Simulator::dispatchElevators(){
         for(Direction reqDir:dirs){
             if(!floors[f].hasWaiting(reqDir)) continue;
             if(isFloorCovered(f,reqDir)) continue;
+            GreedyStep row{};
+            row.floor=f;row.dir=reqDir;
             int bestIdx=-1;
             int minDist=999;
 
             for(int i=0;i<ELEVATOR_NUM;i++){
+                row.pos[i]=elevators[i].getCurrentFloor();
                 if(elevators[i].isAvailableForDispatch()){
+                    row.mask|=1<<i;
                     int dist=std::abs(elevators[i].getCurrentFloor()-f);
                     if(dist<minDist){
                         minDist=dist;
@@ -82,6 +107,9 @@ void Simulator::dispatchElevators(){
             }//找最近可调度的电梯
 
             if(bestIdx!=-1){
+                if(metrics.when!=currentTime){metrics.when=currentTime;metrics.steps.clear();}
+                row.car=bestIdx;
+                metrics.steps.push_back(row);
                 elevators[bestIdx].assignTarget(f);
             }
         }

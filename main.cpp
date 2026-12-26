@@ -16,13 +16,6 @@ int main() {
         dm.generateRandom(30, 60, true);
     }
 
-    //自动弹出 2D 动画窗口！关闭窗口后自动打印报表，再进入下方菜单做增删改查
-    // {
-    //     Simulator sim(maxWaitT);
-    //     dm.exportToSimulator(sim);
-    //     Visualizer2D::run(sim);
-    //     Stats::printReport(sim);
-    // }
     while (true) {
         cout << "\n========= 东北大学办公楼电梯运行模拟系统 =========\n";
         cout << "当前乘客数: " << dm.size() << " 人 | 超时上限 T: " << maxWaitT << " 秒\n";
@@ -33,7 +26,7 @@ int main() {
         cout << "5. 查询 / 修改 / 删除乘客数据\n";
         cout << "6. 保存当前数据到 data.txt\n";
         cout << "7. 修改乘客等待超时上限 T\n";
-        cout << "8. 启动 2D 动画实时模拟\n";
+        cout << "8. 打开四梯运行监控与回放\n";
         cout << "0. 退出系统\n";
         cout << "请选择操作: ";
 
@@ -145,10 +138,10 @@ int main() {
             Simulator sim(maxWaitT);
             dm.exportToSimulator(sim);
 
-            cout << "正在打开 2D 动画窗口（空格暂停，↑/↓ 变速，ESC 关闭返回菜单）...\n";
+            cout << "点击楼层、电梯或乘客查看详情。空格暂停，左右键回看或单步，上下键变速，Esc 返回菜单。\n";
             Visualizer2D::run(sim);
 
-            // 动画窗口关闭后，自动输出排序后的完整统计报表
+            if (!sim.isFinished()) cout << "本轮提前退出，以下为实时进度对应的阶段统计。\n";
             Stats::printReport(sim);
         }
         else {

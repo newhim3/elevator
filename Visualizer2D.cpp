@@ -1,769 +1,662 @@
-#ifndef NOMINMAX
 #define NOMINMAX
-#endif
 #include <windows.h>
-#include <cstdio>
-#include <cmath>
+#include <windowsx.h>
+#include <gdiplus.h>
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include "Visualizer2D.h"
+#include "MonitorHistory.h"
 
-// ================= 全局运行状态 =================
-static Simulator* g_sim = nullptr;
-static bool g_paused = false;
-static int g_speed = 1;
-static double g_simAccum = 0.0;
-static double g_drawFloor[ELEVATOR_NUM] = {1.0, 1.0, 1.0, 1.0};
-
-static const int WIN_W = 1280;
-static const int WIN_H = 776;
-static const UINT_PTR TIMER_ID = 1;
-static const UINT TIMER_MS = 33;
-
-// 交互按钮定义（底部控制栏右侧）
-enum ButtonId {
-    BTN_NONE = -1,
-    BTN_PAUSE = 0,
-    BTN_STEP,
-    BTN_SPD_1,
-    BTN_SPD_2,
-    BTN_SPD_5,
-    BTN_SPD_10,
-    BTN_EXIT,
-    BTN_COUNT
+namespace {
+using namespace Gdiplus;
+using namespace monitor;
+using S = std::wstring;
+using std::to_wstring;
+constexpr int W=1440, H=840;
+constexpr int bg=0x091322, panel=0x101f32, line=0x253951, ink=0xf1f7ff,
+    muted=0xa1b5cd, cyan=0x53e5dc, blue=0x81baff, gold=0xffbf6a, red=0xff8980,
+    active=0x193e51, soft=0x192e46;
+S num(int v) { return to_wstring(v); }
+S pad(int v) { return (v<10?L"0":L"")+num(v); }
+S clockText(int t) { return pad(t/3600)+L":"+pad(t/60%60)+L":"+pad(t%60); }
+S floorText(int n) { return num(n)+L"F"; }
+S lift(int i) { return num(i+1)+L" 号梯"; }
+S state(const Car& c) {
+    if (c.returning) return L"回基站";
+    if (!c.dir) return L"待命";
+    return c.dir==DIR_UP ? L"上行" : L"下行";
+}
+int tint(const Car& c) {
+    return c.people.size()==MAX_CAPACITY ? gold : c.dir==DIR_UP ? cyan : c.dir==DIR_DOWN ? blue : muted;
+}
+Color col(int c) { return Color(0xff000000u | c); }
+struct Canvas {
+    Graphics& g;
+    FontFamily face{L"Microsoft YaHei UI"};
+    void rect(float x,float y,float w,float h,int c,float r=0) {
+        SolidBrush b(col(c));
+        if (!r) { g.FillRectangle(&b,x,y,w,h); return; }
+        GraphicsPath path;
+        float d=r*2;
+        path.AddArc(x,y,d,d,180,90); path.AddArc(x+w-d,y,d,d,270,90);
+        path.AddArc(x+w-d,y+h-d,d,d,0,90); path.AddArc(x,y+h-d,d,d,90,90);
+        path.CloseFigure();
+        g.FillPath(&b,&path);
+    }
+    void stroke(float x,float y,float a,float b,int c,float width=1) {
+        Pen p(col(c),width);
+        g.DrawLine(&p,x,y,a,b);
+    }
+    void dot(float x,float y,float r,int c) {
+        SolidBrush b(col(c));
+        g.FillEllipse(&b,x-r,y-r,2*r,2*r);
+    }
+    void label(float x,float y,float w,const S& text,int size=16,int color=ink,bool bold=false,bool center=false) {
+        Font font(&face,float(size),bold?FontStyleBold:FontStyleRegular,UnitPixel);
+        SolidBrush b(col(color));
+        StringFormat fmt;
+        fmt.SetFormatFlags(StringFormatFlagsNoWrap);
+        fmt.SetTrimming(StringTrimmingEllipsisCharacter);
+        fmt.SetLineAlignment(StringAlignmentCenter);
+        if (center) fmt.SetAlignment(StringAlignmentCenter);
+        g.DrawString(text.c_str(),-1,&font,RectF(x,y-22,w,44),&fmt,&b);
+    }
+    void arrow(float x,float y,int sign,int color) {
+        stroke(x,y+7*sign,x,y-7*sign,color,2);
+        stroke(x-6,y-sign,x,y-7*sign,color,2);
+        stroke(x+6,y-sign,x,y-7*sign,color,2);
+    }
 };
-
-struct UIButton {
-    RECT rc;
-    int id;
+enum Action { None, Inspect, Walk, Choose, Mask, Animate, Matrix, Trace, Edge, Graph, SelectCar, SelectFloor, Directory, Person, Back, Rotate, Drive, Filter, Page,
+              Play, Prev, Next, Speed, TimeBar, Live, Exit };
+struct Hit {
+    int x=0,y=0,w=0,h=0;
+    Action act=None;
+    int value=0;
+    bool contains(int a,int b) const { return x<=a && a<x+w && y<=b && b<y+h; }
 };
+struct Selection {
+    Action mode=SelectCar;
+    int value=0, page=0, filter=0;
+};
+struct Monitor {
+    History data;
+    int step=0,cell=-1,detail=-1;
+    bool anim=false,tracing=false;
+    double phaseTime=0;
+    void greedy(Canvas&);
+    void summary(Canvas&,int,int,const Frame&);
+    bool graph=false;
+    bool ended()const{return data.done();}
+    int maxStep()const{return std::max(0,int(data.view().log.steps.size())-1);}
 
-static UIButton g_buttons[BTN_COUNT];
-static int g_hoverBtn = BTN_NONE;
-
-// 字体句柄
-static HFONT g_fontTitle = nullptr;
-static HFONT g_fontSub   = nullptr;
-static HFONT g_fontFloor = nullptr;
-static HFONT g_fontBody  = nullptr;
-static HFONT g_fontSmall = nullptr;
-static HFONT g_fontMini  = nullptr;
-
-// ================= 配色方案（建筑剖面质感） =================
-static const COLORREF COL_BG         = RGB(236, 241, 248);
-static const COLORREF COL_PANEL      = RGB(255, 255, 255);
-static const COLORREF COL_BORDER     = RGB(203, 213, 225);
-static const COLORREF COL_TEXT       = RGB(30, 41, 59);
-static const COLORREF COL_MUTED      = RGB(100, 116, 139);
-static const COLORREF COL_HEADER     = RGB(15, 23, 42);
-
-static const COLORREF COL_WALL_A     = RGB(248, 250, 252);
-static const COLORREF COL_WALL_B     = RGB(241, 245, 249);
-static const COLORREF COL_LOBBY_BG   = RGB(254, 249, 235);
-static const COLORREF COL_SLAB       = RGB(148, 163, 184);
-static const COLORREF COL_WINDOW_BG  = RGB(224, 238, 250);
-static const COLORREF COL_WINDOW_LN  = RGB(191, 215, 238);
-
-static const COLORREF COL_ROOF       = RGB(71, 85, 105);
-static const COLORREF COL_SHAFT_BG   = RGB(45, 55, 72);
-static const COLORREF COL_SHAFT_GRID = RGB(66, 78, 98);
-static const COLORREF COL_RAIL       = RGB(113, 128, 150);
-static const COLORREF COL_CABLE      = RGB(203, 213, 225);
-static const COLORREF COL_WEIGHT     = RGB(100, 116, 139);
-
-static const COLORREF COL_UP         = RGB(37, 99, 235);
-static const COLORREF COL_DOWN       = RGB(22, 163, 74);
-static const COLORREF COL_FULL       = RGB(220, 38, 38);
-static const COLORREF COL_IDLE       = RGB(100, 116, 139);
-static const COLORREF COL_BAR        = RGB(59, 130, 246);
-static const COLORREF COL_BAR_HOT    = RGB(239, 68, 68);
-
-// 初始化底部交互按钮坐标
-static void initButtons() {
-    int y1 = WIN_H - 42;
-    int y2 = WIN_H - 8;
-    int x = 510;
-
-    auto makeBtn = [&](int idx, int w) {
-        g_buttons[idx].id = idx;
-        g_buttons[idx].rc = {x, y1, x + w, y2};
-        x += w + 8;
-    };
-
-    makeBtn(BTN_PAUSE,  104);
-    makeBtn(BTN_STEP,   102);
-    x += 12; // 分组间距
-    makeBtn(BTN_SPD_1,  54);
-    makeBtn(BTN_SPD_2,  54);
-    makeBtn(BTN_SPD_5,  54);
-    makeBtn(BTN_SPD_10, 60);
-    x += 12;
-    makeBtn(BTN_EXIT,   98);
-}
-
-static int hitTestButton(int mx, int my) {
-    POINT pt = {mx, my};
-    for (int i = 0; i < BTN_COUNT; ++i) {
-        if (PtInRect(&g_buttons[i].rc, pt)) return g_buttons[i].id;
+    Selection focus, previous;
+    std::vector<Hit> hits;
+    bool paused=false;
+    int mx=-1,my=-1,speed=1;
+    float angle=0.47f;
+    double elapsed=0;
+    explicit Monitor(Simulator& s): data(s) {}
+    Hit pick(int x,int y) const {
+        for (auto it=hits.rbegin(); it!=hits.rend(); ++it)
+            if (it->contains(x,y)) return *it;
+        return {};
     }
-    return BTN_NONE;
-}
-
-// ================= 基础绘图工具 =================
-static void drawTextUTF8(HDC hdc, int x, int y, const std::string& utf8, HFONT font, COLORREF color) {
-    if (utf8.empty()) return;
-    int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
-    if (wlen <= 1) return;
-    std::wstring wstr(wlen - 1, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, &wstr[0], wlen);
-
-    HFONT oldFont = (HFONT)SelectObject(hdc, font);
-    SetTextColor(hdc, color);
-    SetBkMode(hdc, TRANSPARENT);
-    TextOutW(hdc, x, y, wstr.c_str(), (int)wstr.size());
-    SelectObject(hdc, oldFont);
-}
-
-static void drawTextCenter(HDC hdc, RECT rc, const std::string& utf8, HFONT font, COLORREF color) {
-    if (utf8.empty()) return;
-    int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
-    if (wlen <= 1) return;
-    std::wstring wstr(wlen - 1, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, &wstr[0], wlen);
-
-    HFONT oldFont = (HFONT)SelectObject(hdc, font);
-    SetTextColor(hdc, color);
-    SetBkMode(hdc, TRANSPARENT);
-    DrawTextW(hdc, wstr.c_str(), (int)wstr.size(), &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(hdc, oldFont);
-}
-
-static void fillRectSolid(HDC hdc, int x1, int y1, int x2, int y2, COLORREF color) {
-    RECT rc = {x1, y1, x2, y2};
-    HBRUSH br = CreateSolidBrush(color);
-    FillRect(hdc, &rc, br);
-    DeleteObject(br);
-}
-
-static void fillRoundBox(HDC hdc, int x1, int y1, int x2, int y2, int r, COLORREF fill, COLORREF border, int borderW = 1) {
-    HBRUSH br = CreateSolidBrush(fill);
-    HPEN pen = CreatePen(PS_SOLID, borderW, border);
-    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, br);
-    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-    RoundRect(hdc, x1, y1, x2, y2, r, r);
-    SelectObject(hdc, oldBr);
-    SelectObject(hdc, oldPen);
-    DeleteObject(br);
-    DeleteObject(pen);
-}
-
-static void drawLine(HDC hdc, int x1, int y1, int x2, int y2, COLORREF col, int width = 1, int style = PS_SOLID) {
-    HPEN pen = CreatePen(style, width, col);
-    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-    MoveToEx(hdc, x1, y1, nullptr);
-    LineTo(hdc, x2, y2);
-    SelectObject(hdc, oldPen);
-    DeleteObject(pen);
-}
-
-static void drawCircle(HDC hdc, int cx, int cy, int r, COLORREF fill, COLORREF border, int borderW = 1) {
-    HBRUSH br = CreateSolidBrush(fill);
-    HPEN pen = CreatePen(PS_SOLID, borderW, border);
-    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, br);
-    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-    Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
-    SelectObject(hdc, oldBr);
-    SelectObject(hdc, oldPen);
-    DeleteObject(br);
-    DeleteObject(pen);
-}
-
-static void drawButton(HDC hdc, const UIButton& btn, const std::string& label, bool active, COLORREF activeColor) {
-    bool hovered = (g_hoverBtn == btn.id);
-    COLORREF bg = active ? activeColor : (hovered ? RGB(226, 232, 240) : RGB(241, 245, 249));
-    COLORREF bd = active ? activeColor : (hovered ? RGB(100, 116, 139) : COL_BORDER);
-    COLORREF fg = active ? RGB(255, 255, 255) : COL_TEXT;
-    fillRoundBox(hdc, btn.rc.left, btn.rc.top, btn.rc.right, btn.rc.bottom, 8, bg, bd, active ? 2 : 1);
-    drawTextCenter(hdc, btn.rc, label, g_fontSmall, fg);
-}
-
-static void drawPersonIcon(HDC hdc, int cx, int footY, COLORREF bodyCol, bool compact = false) {
-    int headR = compact ? 3 : 4;
-    int bodyH = compact ? 6 : 9;
-    int halfW = compact ? 4 : 5;
-    int bodyBot = footY - (compact ? 4 : 5);
-    int bodyTop = bodyBot - bodyH;
-    int headY = bodyTop - headR - 1;
-
-    drawLine(hdc, cx - 2, bodyBot, cx - 2, footY, bodyCol, compact ? 1 : 2);
-    drawLine(hdc, cx + 2, bodyBot, cx + 2, footY, bodyCol, compact ? 1 : 2);
-    fillRoundBox(hdc, cx - halfW, bodyTop, cx + halfW, bodyBot + 1, 5, bodyCol, bodyCol, 1);
-    drawCircle(hdc, cx, headY, headR, bodyCol, compact ? bodyCol : RGB(255, 255, 255), 1);
-}
-
-static void drawPlant(HDC hdc, int cx, int floorY) {
-    drawCircle(hdc, cx - 5, floorY - 18, 5, RGB(34, 197, 94), RGB(21, 128, 61));
-    drawCircle(hdc, cx + 5, floorY - 18, 5, RGB(22, 163, 74), RGB(21, 128, 61));
-    drawCircle(hdc, cx, floorY - 23, 6, RGB(74, 222, 128), RGB(21, 128, 61));
-    POINT pot[4] = {{cx - 7, floorY - 12}, {cx + 7, floorY - 12}, {cx + 5, floorY - 1}, {cx - 5, floorY - 1}};
-    HBRUSH br = CreateSolidBrush(RGB(180, 83, 9));
-    HPEN pen = CreatePen(PS_SOLID, 1, RGB(146, 64, 14));
-    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, br);
-    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-    Polygon(hdc, pot, 4);
-    SelectObject(hdc, oldBr);
-    SelectObject(hdc, oldPen);
-    DeleteObject(br);
-    DeleteObject(pen);
-}
-
-static void drawFloorWindows(HDC hdc, int startX, int yTop, int floorH, int count) {
-    int winW = 28;
-    int winH = floorH - 16;
-    int gap = 22;
-    HPEN pen = CreatePen(PS_SOLID, 1, COL_WINDOW_LN);
-    HPEN oldPen = (HPEN)SelectObject(hdc, pen);
-    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, GetStockObject(NULL_BRUSH));
-    for (int i = 0; i < count; ++i) {
-        int wx = startX + i * (winW + gap);
-        int wy = yTop + 6;
-        fillRectSolid(hdc, wx, wy, wx + winW, wy + winH, COL_WINDOW_BG);
-        Rectangle(hdc, wx, wy, wx + winW, wy + winH);
-        MoveToEx(hdc, wx + winW / 2, wy, nullptr);
-        LineTo(hdc, wx + winW / 2, wy + winH);
-        MoveToEx(hdc, wx, wy + winH / 2, nullptr);
-        LineTo(hdc, wx + winW, wy + winH / 2);
-        drawLine(hdc, wx + 4, wy + 9, wx + 10, wy + 3, RGB(248, 252, 255), 1);
+    bool hot(int x,int y,int w,int h,Action act,int value=0) {
+        hits.push_back({x,y,w,h,act,value});
+        return hits.back().contains(mx,my);
     }
-    SelectObject(hdc, oldBr);
-    SelectObject(hdc, oldPen);
-    DeleteObject(pen);
-}
-
-static void drawCallPanel(HDC hdc, int x, int cy, bool upLit, bool downLit) {
-    fillRoundBox(hdc, x, cy - 13, x + 15, cy + 13, 4, RGB(51, 65, 85), RGB(100, 116, 139), 1);
-
-    POINT upTri[3] = {{x + 7, cy - 9}, {x + 3, cy - 3}, {x + 11, cy - 3}};
-    HBRUSH ub = CreateSolidBrush(upLit ? RGB(96, 165, 250) : RGB(100, 116, 139));
-    HPEN oldPen = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
-    HBRUSH oldBr = (HBRUSH)SelectObject(hdc, ub);
-    Polygon(hdc, upTri, 3);
-    SelectObject(hdc, oldBr);
-    DeleteObject(ub);
-
-    POINT dnTri[3] = {{x + 7, cy + 9}, {x + 3, cy + 3}, {x + 11, cy + 3}};
-    HBRUSH db = CreateSolidBrush(downLit ? RGB(74, 222, 128) : RGB(100, 116, 139));
-    oldBr = (HBRUSH)SelectObject(hdc, db);
-    Polygon(hdc, dnTri, 3);
-    SelectObject(hdc, oldBr);
-    SelectObject(hdc, oldPen);
-    DeleteObject(db);
-}
-
-static void drawPulley(HDC hdc, int cx, int cy, int r) {
-    drawCircle(hdc, cx, cy, r, RGB(71, 85, 105), RGB(203, 213, 225), 2);
-    drawCircle(hdc, cx, cy, r - 4, RGB(51, 65, 85), RGB(148, 163, 184), 1);
-    drawLine(hdc, cx - r + 2, cy, cx + r - 2, cy, RGB(148, 163, 184), 1);
-    drawLine(hdc, cx, cy - r + 2, cx, cy + r - 2, RGB(148, 163, 184), 1);
-    drawCircle(hdc, cx, cy, 3, RGB(226, 232, 240), RGB(71, 85, 105), 1);
-}
-
-static void drawElevatorCar(HDC hdc, int x1, int y1, int x2, int y2, const Elevator& ev) {
-    int w = x2 - x1;
-    int h = y2 - y1;
-    int midX = (x1 + x2) / 2;
-
-    COLORREF trimCol = COL_IDLE;
-    std::string arrow = "■";
-    if (ev.isFull()) {
-        trimCol = COL_FULL;
-        arrow = (ev.getDir() == DIR_UP) ? "▲" : (ev.getDir() == DIR_DOWN ? "▼" : "●");
-    } else if (ev.getDir() == DIR_UP) {
-        trimCol = COL_UP;
-        arrow = "▲";
-    } else if (ev.getDir() == DIR_DOWN) {
-        trimCol = COL_DOWN;
-        arrow = "▼";
+    void button(Canvas& a,int x,int y,int w,const S& s,Action act,int val=0,bool on=false) {
+        bool hover=hot(x,y,w,34,act,val);
+        a.rect(x,y,w,34,on?cyan:hover?0x2c4b68:soft,6);
+        a.label(x,y+16,w,s,15,on?bg:ink,on,true);
     }
+    void change(Action act,int val=0) {
+        if(act==Play||act==Next||act==Prev||act==Live||act==TimeBar){
+            anim=tracing=false;detail=-1;step=cell=-1;
+            
+            step=0;
+        }
+        switch(act) {
+        case Choose:case Walk:
+            anim=false;cell=-1;step=std::clamp(act==Choose?val:step+val,0,maxStep());
+            
+            break;
+        case Graph:graph=!graph;step=0;if(graph)paused=true;break;
 
-    fillRoundBox(hdc, x1, y1, x2, y2, 6, RGB(226, 232, 240), trimCol, 2);
-    fillRectSolid(hdc, x1 + 4, y1 + 3, x2 - 4, y1 + 9, trimCol);
-
-    int doorTop = y1 + 10;
-    int doorBot = y2 - 3;
-    int doorL = x1 + 6;
-    int doorR = x2 - 6;
-    fillRectSolid(hdc, doorL, doorTop, doorR, doorBot, RGB(248, 250, 252));
-
-    int riders = ev.getRiderCount();
-    int showIcons = std::min(riders, 5);
-    if (showIcons > 0) {
-        int span = doorR - doorL - 10;
-        for (int i = 0; i < showIcons; ++i) {
-            int px = (showIcons == 1) ? midX : (doorL + 5 + i * span / (showIcons - 1));
-            drawPersonIcon(hdc, px, doorBot - 1, RGB(51, 65, 85), true);
+        case Person:
+            if (focus.mode!=Person) previous=focus;
+            focus={Person,val}; break;
+        case Back: focus=previous; break;
+        case SelectFloor:
+            focus={act,val};
+            if(data.view().floors[val].up.empty() && !data.view().floors[val].down.empty()) focus.filter=1;
+            break;
+        case SelectCar: case Directory: focus={act,val}; break;
+        case Page: focus.page=std::max(0,focus.page+val); break;
+        case Filter: focus.filter=val; focus.page=0; break;
+        case Drive: focus.filter=!focus.filter; break;
+        case Rotate: angle=std::clamp(angle+0.24f*val,-1.18f,1.18f); break;
+        case Play: if (!data.done()) paused=!paused; break;
+        case Prev: paused=true; elapsed=0; data.seek(data.view().t-1); break;
+        case Next: paused=true; elapsed=0; data.advance(); break;
+        case Live: data.seek(data.last()); elapsed=0; paused=false; break;
+        case TimeBar:
+            paused=true; elapsed=0;
+            data.seek(data.first()+int((data.last()-data.first())*(val-361)/332.0+0.5));
+            break;
+        case Speed: speed=std::clamp(val,1,10); break;
+        default: break;
         }
     }
-
-    drawLine(hdc, midX, doorTop, midX, doorBot, RGB(148, 163, 184), 2);
-    drawLine(hdc, doorL, doorTop, doorR, doorTop, RGB(148, 163, 184), 1);
-
-    int badgeW = w - 10;
-    int badgeY1 = y1 + (h - 17) / 2 + 2;
-    fillRoundBox(hdc, midX - badgeW / 2, badgeY1, midX + badgeW / 2, badgeY1 + 17, 4, trimCol, RGB(255, 255, 255), 1);
-    char carTxt[32];
-    std::snprintf(carTxt, sizeof(carTxt), "%s %d/%d", arrow.c_str(), riders, MAX_CAPACITY);
-    RECT rcBadge = {midX - badgeW / 2, badgeY1, midX + badgeW / 2, badgeY1 + 17};
-    drawTextCenter(hdc, rcBadge, carTxt, g_fontMini, RGB(255, 255, 255));
-}
-
-// ================= 字体管理 =================
-static void initFonts() {
-    auto makeFont = [](int height, int weight) -> HFONT {
-        return CreateFontW(
-            height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Microsoft YaHei UI"
-        );
-    };
-    g_fontTitle = makeFont(25, FW_BOLD);
-    g_fontSub   = makeFont(18, FW_SEMIBOLD);
-    g_fontFloor = makeFont(17, FW_BOLD);
-    g_fontBody  = makeFont(16, FW_NORMAL);
-    g_fontSmall = makeFont(15, FW_SEMIBOLD);
-    g_fontMini  = makeFont(13, FW_BOLD);
-}
-
-static void cleanupFonts() {
-    DeleteObject(g_fontTitle);
-    DeleteObject(g_fontSub);
-    DeleteObject(g_fontFloor);
-    DeleteObject(g_fontBody);
-    DeleteObject(g_fontSmall);
-    DeleteObject(g_fontMini);
-}
-
-// ================= 主绘制函数（双缓冲） =================
-static void renderScene(HDC hdc) {
-    if (!g_sim) return;
-
-    fillRectSolid(hdc, 0, 0, WIN_W, WIN_H, COL_BG);
-
-    // 1. 顶部信息栏
-    fillRectSolid(hdc, 0, 0, WIN_W, 70, COL_HEADER);
-    drawTextUTF8(hdc, 24, 10, "电梯运行实时仿真系统（14层 / 4梯）", g_fontTitle, RGB(255, 255, 255));
-
-    int totalWaiting = 0;
-    int maxUsage = 1;
-    for (int f = 1; f <= MAX_FLOOR; ++f) {
-        const Floor& fl = g_sim->getFloor(f);
-        totalWaiting += fl.getUpCount() + fl.getDownCount();
-        if (fl.getUsageCount() > maxUsage) maxUsage = fl.getUsageCount();
+    void update(double seconds) {
+        if(anim){
+            phaseTime+=seconds;
+            if(phaseTime>=1.45){
+                phaseTime=0;cell=-1;
+                step=std::min(maxStep(),step+1);
+                if(step==maxStep())anim=false;
+            }
+            return;
+        }
+        if (paused || data.done()) return;
+        elapsed+=seconds*speed;
+        while (elapsed>=1 && !data.done()) { data.advance(); elapsed-=1; }
+        if (data.done()) elapsed=0;
     }
+    float position(const Car& c) const {
+        return c.floor+c.dir*(c.move+float(elapsed))/MOVE_TIME;
+    }
+    void building(Canvas& a);
+    void drive(Canvas& a,const Car& c);
+    void cutaway(Canvas& a,const Car& c);
+    void inspector(Canvas& a);
+    void passenger(Canvas& a);
+    void list(Canvas& a,const std::vector<int>& ids,int top,int rows);
+    void draw(Graphics& g);
+};
 
-    char topStats[256];
-    std::snprintf(topStats, sizeof(topStats),
-                  "时间: %ds    已到达: %d    当前候梯: %d    超时离开: %d    待到达: %d",
-                  g_sim->getTime(),
-                  g_sim->getTotalArrived(),
-                  totalWaiting,
-                  g_sim->getTotalTimeout(),
-                  g_sim->getPendingCount());
-    drawTextUTF8(hdc, 24, 41, topStats, g_fontBody, RGB(203, 213, 225));
+#include "DecisionView.h"
+void Monitor::draw(Graphics& g) {
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    Canvas a{g};
+    hits.clear();
+    auto& f=data.view();
+    a.rect(0,0,W,H,bg);
+    a.rect(0,0,W,80,panel);
+    a.rect(23,19,42,42,active,10);
+    a.arrow(37,39,1,cyan); a.arrow(51,40,-1,cyan);
+    a.label(78,30,300,L"电梯群运行监控",23,ink,true);
+    a.label(79,57,315,L"东北大学综合办公楼    /    14 层 · 4 梯",14,muted);
+    const S names[]{L"已到达",L"候梯中",L"乘梯中",L"已送达",L"超时离队",L"未到达"};
+    int values[]{f.arrived,f.waiting(),f.riding,f.served,f.lost,f.pending};
+    int colors[]{ink,gold,blue,cyan,f.lost?red:ink,muted};
+    for (int i=0;i<6;i++) {
+        int x=369+i*108;
+        a.stroke(x-17,20,x-17,60,line);
+        a.label(x,23,99,names[i],14,muted);
+        a.label(x,53,99,num(values[i]),23,colors[i],true);
+    }
+    S status=!data.live()?L"历史回放":data.done()?L"已结束":paused?L"已暂停":L"实时仿真";
+    a.dot(1082,40,5,paused||!data.live()?gold:cyan);
+    a.label(1096,40,92,status,17);
+    a.label(1210,40,200,clockText(f.t),30,ink,true,true);
+    a.rect(20,96,920,658,panel,12);
+    a.rect(956,96,464,658,panel,12);
+    if(graph)greedy(a);else {building(a);inspector(a);}
+    a.rect(0,770,W,70,panel);
+    button(a,22,788,93,data.done()?L"已结束":paused?L"继续":L"暂停",Play,0,!data.done());
+    button(a,125,788,81,L"− 1 秒",Prev);
+    button(a,216,788,81,L"+ 1 秒",Next);
+    a.label(306,804,53,L"回看",14,muted,false,true);
+    hot(352,786,350,38,TimeBar);
+    a.rect(361,802,332,5,line,2);
+    int dx=data.last()==data.first()?332:332*(f.t-data.first())/(data.last()-data.first());
+    a.rect(361,802,dx,5,cyan);
+    a.dot(361+dx,804,7,cyan);
+    button(a,720,788,94,L"回到实时",Live);
+    int x=842;
+    for (int s:{1,2,5,10}) {
+        button(a,x,788,57,num(s)+L"×",Speed,s,speed==s); x+=64;
+    }
+    button(a,1107,788,180,graph?L"返回运行总图":L"贪心决策",Graph,0,true);
+    button(a,1300,788,118,L"返回菜单",Exit);
+}
 
-    std::string stateText;
-    COLORREF stateBg;
-    if (g_sim->isFinished()) {
-        stateText = "仿真已完成";
-        stateBg = COL_DOWN;
-    } else if (g_paused) {
-        stateText = "已暂停";
-        stateBg = RGB(234, 88, 12);
+void Monitor::building(Canvas& a) {
+    auto& f=data.view();
+    a.label(30,143,70,L"楼层",16,muted,true,true);
+    a.label(706,123,211,L"候梯人数  /  累计使用",16,ink,true,true);
+    a.arrow(717,163,1,cyan); a.label(730,162,46,L"上行",14,cyan);
+    a.arrow(788,163,-1,blue); a.label(801,162,46,L"下行",14,blue);
+    a.label(860,162,55,L"人次",14,muted,false,true);
+    for (int j=MAX_FLOOR;j>=1;--j) {
+        int y=207+(MAX_FLOOR-j)*40;
+        auto& l=f.floors[j];
+        bool hi=hot(30,y-19,900,39,SelectFloor,j);
+        if ((focus.mode==SelectFloor && focus.value==j) || (hi && (mx<100 || mx>688)))
+            a.rect(30,y-19,900,39,active,5);
+        a.stroke(34,y-20,926,y-20,line);
+        a.label(30,y,70,pad(j)+L"F",16,j==1?cyan:ink,true,true);
+        for (int u=0;u<2;u++) {
+            int x=739+u*71;
+            const auto& q=u?l.down:l.up;
+            if (!q.empty()) {
+                bool urgent=(f.t-data.trip(q.front()).p.arriveTime)*1.0>=0.8*data.limit();
+                a.rect(x-29,y-14,58,28,urgent?0x522e32:u?0x1d3859:0x124247,6);
+                a.label(x-29,y,58,num(q.size()),16,urgent?red:u?blue:cyan,true,true);
+            } else a.label(x-27,y,54,L"–",15,0x607994,false,true);
+        }
+        a.label(853,y,68,num(l.usage),16,l.usage?ink:muted,false,true);
+    }
+    for (int i=0;i<ELEVATOR_NUM;i++) {
+        const Car& c=f.cars[i];
+        int x=104+148*i, mid=x+70, color=tint(c);
+        bool hover=hot(x,106,140,639,SelectCar,i);
+        bool on=focus.mode==SelectCar && focus.value==i;
+        if (focus.mode==Person) {
+            const Trip& p=data.trip(focus.value);
+            on=p.at(f.t)==P_RIDING && p.car==i;
+        }
+        a.rect(x,106,140,72,hover||on?active:soft,7);
+        if(on) a.rect(x+5,175,130,3,cyan);
+        a.label(x+9,126,70,lift(i),17,ink,true);
+        a.label(x+75,126,60,state(c),15,color,true,true);
+        a.label(x+8,154,125,floorText(c.floor)+L"    "+num(c.people.size())+L" / 12 人",15,muted,false,true);
+        a.rect(x,187,140,558,hover||on?0x0a1c2a:0x081522);
+        for (int z:{-54,54}) {
+            a.rect(mid+z-2,187,4,558,0x2a4054);
+            a.stroke(mid+z,187,mid+z,745,0x486077);
+        }
+        for(int j=0;j<14;++j) {
+            int y=207+j*40;
+            for(int z:{-54,54}) a.rect(mid+z-5,y-2,10,4,0x43596d);
+            a.stroke(mid-48,y+20,mid+48,y+20,0x172a3f);
+        }
+        float y=207+(14-position(c))*40;
+        for(int z:{-5,0,5}) a.stroke(mid+z,187,mid+z,y-17,0x526b80,1.5f);
+        for (int id:c.people) {
+            int sy=207+(14-data.trip(id).p.targetFloor)*40;
+            a.rect(mid-65,sy-6,5,12,color,2);
+        }
+        if (c.target>0) a.dot(mid+62,207+(14-c.target)*40,4,gold);
+        a.rect(mid-47,y-18,94,36,color,5);
+        a.rect(mid-44,y-15,88,30,0x102939,3);
+        for(int z=0;z<2;z++) {
+            a.rect(mid-39+14*z,y-11,13,22,0x7993a4);
+            a.rect(mid-38+14*z,y-10,10,20,0x456176);
+        }
+        if(c.dir) a.arrow(mid-2,y,c.dir,color);
+        a.label(mid+7,y,37,num(c.people.size()),17,color,true,true);
+    }
+}
+
+// 局部坐标 x 为轿厢横向，z 指向开口，y 竖直向上。先绕竖轴转动，再正交投影。
+void Monitor::cutaway(Canvas& a,const Car& c) {
+    float co=std::cos(angle),si=std::sin(angle);
+    auto project=[&](float x,float y,float z) {
+        return PointF(1188+x*co+z*si,298+0.43f*(z*co-x*si)-0.90f*y);
+    };
+    auto segment=[&](PointF p,PointF q,int color,float weight=1) {
+        Pen pen(col(color),weight); a.g.DrawLine(&pen,p,q);
+    };
+    auto quad=[&](PointF p,PointF q,PointF r,PointF s,int color) {
+        PointF points[]{p,q,r,s};
+        SolidBrush brush(col(color)); a.g.FillPolygon(&brush,points,4);
+    };
+    auto box=[&](float x,float y,float z,float w,float h,float d,int top,int front,int side) {
+        float end=si>0 ? x : x+w;
+        quad(project(end,y,z),project(end,y+h,z),project(end,y+h,z+d),project(end,y,z+d),side);
+        quad(project(x,y,z+d),project(x+w,y,z+d),project(x+w,y+h,z+d),project(x,y+h,z+d),front);
+        quad(project(x,y+h,z),project(x+w,y+h,z),project(x+w,y+h,z+d),project(x,y+h,z+d),top);
+    };
+    a.rect(975,157,426,211,0x091827,9);
+    for(int i=-4;i<=4;i++) {
+        segment(project(i*24,0,-75),project(i*24,0,75),0x1b3446);
+        segment(project(-96,0,i*18),project(96,0,i*18),0x1b3446);
+    }
+    box(-76,-8,-51,152,8,102,0x54758a,0x294864,0x385874);
+    for(int i=-1;i<=1;i++) segment(project(36*i,0,-48),project(36*i,0,48),0x3b6078);
+    for(int i:{-16,16}) segment(project(-72,0,i),project(72,0,i),0x3b6078);
+    box(-76,0,-51,152,88,5,0x9fbfd1,0x345570,0x456b80);
+    for (int x:{-48,-24,0,24,48}) segment(project(x,1,-45),project(x,87,-45),0x52768e);
+    box(-65,77,-45,130,4,2,0xceffff,cyan,blue);
+    box(-70,28,-43,140,3,3,ink,0x82a7bd,0x567187);
+    for (int x:{-75,71}) {
+        box(x,0,-48,4,98,4,ink,0x6f97b0,0x42657a);
+        box(x,89,-48,4,5,97,0x97bccf,0x587a98,0x31506b);
+    }
+    struct Body { float depth; PointF foot; int id; };
+    std::vector<Body> bodies;
+    for(int i=0;i<int(c.people.size());i++) {
+        auto p=project((i%4-1.5f)*34,0,(i/4-1)*30);
+        bodies.push_back({p.Y,p,c.people[i]});
+    }
+    std::sort(bodies.begin(),bodies.end(),[](Body l,Body r) {return l.depth<r.depth;});
+    for (auto b:bodies) {
+        float x=b.foot.X,y=b.foot.Y;
+        bool over=hot(int(x)-10,int(y)-45,20,45,Person,b.id);
+        int color=over?gold:(data.trip(b.id).p.targetFloor>data.trip(b.id).p.startFloor?cyan:blue);
+        for(int dx:{-4,4}) {
+            a.stroke(x+dx,y,x+dx,y-19,0x15273d,5);
+            a.stroke(x+dx*2,y-15,x+dx*1.6f,y-27,color,3);
+        }
+        a.rect(x-6,y-30,12,16,color,4);
+        a.dot(x,y-37,6,0xf2c6a5); a.dot(x,y-40,5,0x24384e);
+    }
+    for(int x:{-75,71}) box(x,0,46,4,93,4,ink,0x77a6ba,0x32586b);
+    box(-76,90,46,152,5,5,0x93b9cf,0x406283,0x294761);
+    box(-75,-4,51,150,3,2,ink,tint(c),blue);
+    button(a,986,167,62,L"左转",Rotate,-1);
+    button(a,1327,167,62,L"右转",Rotate,1);
+    a.label(984,347,100,L"3D 剖视",14,muted);
+    a.label(1295,347,104,num(c.people.size())+L" / 12 人",15,tint(c),true,true);
+}
+
+S route(const Passenger& p) { return floorText(p.startFloor)+L" → "+floorText(p.targetFloor); }
+S description(const Trip& tr,int t) {
+    switch(tr.at(t)) {
+        case P_WAITING:return L"已等 "+num(t-tr.p.arriveTime)+L" s";
+        case P_RIDING:return lift(tr.car)+L" · 乘梯";
+        case P_TIMEOUT:return L"超时离队";
+        case P_FINISHED:return L"已送达";
+        default:return L"未到达";
+    }
+}
+void Monitor::list(Canvas& a,const std::vector<int>& ids,int top,int rows) {
+    int t=data.view().t;
+    int pages=std::max(1,(int(ids.size())+rows-1)/rows);
+    focus.page=std::min(focus.page,pages-1);
+    if (ids.empty()) a.label(977,top+32,420,L"当前没有乘客",17,muted,false,true);
+    for(int i=0;i<rows;i++) {
+        int j=i+rows*focus.page;
+        if (j>=int(ids.size())) break;
+        int id=ids[j], y=top+i*38;
+        const Trip& tr=data.trip(id);
+        auto st=tr.at(t);
+        int color=st==P_TIMEOUT?red:st==P_WAITING?gold:st==P_RIDING?blue:cyan;
+        if(hot(975,y,426,37,Person,id)) a.rect(975,y,426,37,active,6);
+        a.dot(989,y+19,4,color);
+        a.label(1001,y+18,113,L"#"+num(id),15,ink,true);
+        a.label(1116,y+18,120,route(tr.p),15);
+        a.label(1246,y+18,133,description(tr,t),15,color);
+        a.label(1381,y+18,21,L"›",21,muted);
+        a.stroke(983,y+37,1391,y+37,line);
+    }
+    a.label(976,722,212,L"共 "+num(ids.size())+L" 人    "+num(focus.page+1)+L" / "+num(pages)+L" 页",15,muted);
+    if(focus.page>0) button(a,1238,706,75,L"上一页",Page,-1);
+    if(focus.page+1<pages) button(a,1322,706,75,L"下一页",Page,1);
+}
+
+void Monitor::passenger(Canvas& a) {
+    int id=focus.value, t=data.view().t;
+    auto& tr=data.trip(id);
+    auto& p=tr.p;
+    auto st=tr.at(t);
+    button(a,974,111,87,L"‹ 返回",Back);
+    a.label(1070,128,326,L"乘客 #"+num(id)+L"  ·  "+description(tr,t),18,ink,true);
+    a.rect(976,167,424,96,soft,9);
+    a.label(980,202,410,route(p),28,ink,true,true);
+    bool aboard=st==P_RIDING || st==P_FINISHED, end=st==P_FINISHED || st==P_TIMEOUT;
+    int until=end?p.finishTime:t;
+    int wait=(aboard?p.boardTime:until)-p.arriveTime;
+    S msg=st==P_NOT_ARRIVED?L"此时尚未到达":L"候梯 "+num(wait)+L" 秒   /   乘梯 "+num(aboard?until-p.boardTime:0)+L" 秒";
+    a.label(980,242,410,msg,16,cyan,false,true);
+    a.label(980,298,402,L"行程记录",18,ink,true);
+    auto event=[&](int y,int when,const S& title,const S& sub,int color) {
+        a.dot(997,y,8,panel); a.dot(997,y,5,color);
+        a.label(1015,y,245,title,17,color,true);
+        a.label(1290,y,105,when<0?L"—":clockText(when),16,muted);
+        a.label(1015,y+31,375,sub,15,muted);
+    };
+    a.stroke(997,345,997,545,line,2);
+    event(345,st==P_NOT_ARRIVED?-1:p.arriveTime,L"到达 "+floorText(p.startFloor),
+        p.targetFloor>p.startFloor?L"加入上行队列，按到达顺序候梯":L"加入下行队列，按到达顺序候梯",st==P_NOT_ARRIVED?muted:cyan);
+    S reason=L"未上梯";
+    if (st==P_WAITING) {
+        auto& l=data.view().floors[p.startFloor];
+        auto& q=p.targetFloor>p.startFloor?l.up:l.down;
+        reason=L"队中第 "+num(std::find(q.begin(),q.end(),id)-q.begin()+1)+L" 位，等待上限 "+num(data.limit())+L" 秒";
+    }
+    event(445,aboard?p.boardTime:-1,aboard?L"进入 "+lift(tr.car):L"等候上梯",
+        aboard?L"按目的层插入轿厢有序链表":reason,aboard?cyan:muted);
+    event(545,end?p.finishTime:-1,st==P_TIMEOUT?L"超时离队":L"到达 "+floorText(p.targetFloor),
+        st==P_TIMEOUT?L"等待 "+num(wait)+L" 秒，超过 T = "+num(data.limit())+L" 秒":
+        st==P_FINISHED?L"移出链表，目的层使用人次加一":L"行程未完成",st==P_TIMEOUT?red:end?cyan:muted);
+    button(a,978,641,126,L"起点 "+floorText(p.startFloor),SelectFloor,p.startFloor);
+    if(aboard) button(a,1123,641,126,lift(tr.car),SelectCar,tr.car,true);
+    button(a,1268,641,126,L"终点 "+floorText(p.targetFloor),SelectFloor,p.targetFloor);
+    button(a,978,702,416,L"查看所有已到达乘客",Directory);
+}
+
+
+// 1:1 曳引示意。轿厢和对重的位移相反，轮缘弧长与绳端位移相等。
+void Monitor::drive(Canvas& a,const Car& c) {
+    a.rect(975,157,426,480,0x091827,9);
+    float pos=position(c), travel=(pos-1)*24;
+    float carY=580-travel, weightY=268+travel;
+    for (int x:{1060,1164,1220,1280}) {
+        a.rect(x-3,253,6,364,0x354c60);
+        a.stroke(x-1,253,x-1,617,0x7792a9);
+    }
+    for (int f=1;f<=14;f++) {
+        int y=580-(f-1)*24;
+        a.label(984,y,56,floorText(f),14,c.floor==f?cyan:muted,c.floor==f,true);
+        a.stroke(1040,y,1058,y,line,2);
+        a.stroke(1167,y,1217,y,0x1c2c41);
+    }
+    for (int x:{1108,1112,1116}) {
+        a.stroke(x,226,x,carY-29,muted,2);
+        a.stroke(x+138,226,x+138,weightY-25,muted,2);
+    }
+    a.rect(1101,212,159,14,0x1b354e,5);
+    for(int x:{1112,1250}) {
+        a.dot(x,226,14,muted); a.dot(x,226,10,line);
+        a.dot(x,226,4,ink);
+    }
+    a.stroke(1112,212,1145,187,muted,3);
+    a.stroke(1250,212,1217,187,muted,3);
+    a.dot(1181,210,43,0x476783);
+    a.dot(1181,210,39,0x10243a);
+    float theta=travel/43;
+    for (int i=0;i<8;i++) {
+        float phi=theta+i*0.785398f;
+        a.stroke(1181,210,1181+36*std::cos(phi),210+36*std::sin(phi),i?0x60859e:gold,5);
+    }
+    a.dot(1181,210,11,muted); a.dot(1181,210,6,line);
+    a.label(1283,196,108,L"曳引轮",16,ink,true);
+    a.stroke(1227,196,1276,196,muted);
+    a.rect(1064,carY-30,96,60,tint(c),4);
+    a.rect(1069,carY-25,86,50,0x254760,3);
+    a.label(1070,carY-10,84,L"轿厢",15,ink,true,true);
+    a.label(1070,carY+11,84,num(c.people.size())+L" 人",14,ink,false,true);
+    a.rect(1225,weightY-26,50,52,0x986432,3);
+    for(int i=-2;i<=2;i++) a.rect(1229,weightY+i*9-3,42,7,gold,1);
+    a.label(1306,weightY,80,L"对重",16,gold,true);
+    if(c.dir) {
+        a.arrow(1192,carY,c.dir,cyan);
+        a.arrow(1296,weightY,-c.dir,gold);
+    }
+    a.label(975,665,424,L"1 ∶ 1 曳引示意    /    轿厢与对重反向移动",16,ink,true);
+    a.label(975,716,235,L"按每层 5 秒同步显示",15,muted);
+    button(a,1244,700,152,L"返回轿厢剖视",Drive);
+}
+
+void Monitor::inspector(Canvas& a) {
+    auto& f=data.view();
+    int k=focus.value;
+    if(focus.mode==Person) { passenger(a); return; }
+    if(focus.mode==SelectCar) {
+        const Car& c=f.cars[k];
+        a.label(974,126,284,lift(k)+L"    "+state(c)+L"  ·  "+floorText(c.floor),21,ink,true);
+        button(a,1271,110,128,L"全部乘客  ›",Directory);
+        if (focus.filter) { drive(a,c); return; }
+        cutaway(a,c);
+        S phase=c.dir?floorText(c.floor)+L" → "+floorText(c.floor+c.dir)+L"   "+num(c.move)+L" / 5 秒":
+            c.floor==1?L"基站待命":L"空闲 "+num(c.idle)+L" / 10 秒";
+        a.label(975,396,265,phase,17,tint(c),true);
+        a.label(1240,396,158,L"已送达 "+num(c.served)+L" 人",16,ink,false,true);
+        S task=c.target>0?(c.returning?L"空梯返程  ·  ":L"指派接客  ·  ")+floorText(c.target):L"无指派楼层";
+        a.label(975,429,430,task+L"     左侧短线为目的层，圆点为派梯目标",14,muted);
+        a.stroke(977,452,1397,452,line);
+        a.label(975,478,272,L"轿厢乘客  /  按目的层升序",16,ink,true);
+        button(a,1270,460,128,L"曳引机构  ›",Drive);
+        list(a,c.people,501,5);
+    } else if (focus.mode==SelectFloor) {
+        auto& l=f.floors[k];
+        a.label(975,126,288,floorText(k)+L"   候梯厅",22,ink,true);
+        button(a,1271,110,128,L"全部乘客  ›",Directory);
+        a.rect(976,158,424,82,soft,9);
+        S names[]={L"上行候梯",L"下行候梯",L"累计人次"};
+        int values[]={int(l.up.size()),int(l.down.size()),l.usage};
+        for(int i=0;i<3;i++) {
+            a.label(978+i*140,180,140,names[i],15,muted,false,true);
+            a.label(978+i*140,215,140,num(values[i]),22,i==0?cyan:i==1?blue:ink,true,true);
+        }
+        for(int up=0;up<2;up++){
+            int lamp=f.log.on[k][up];
+            S label=up?L"上行":L"下行";
+            label+=lamp?L"  "+num(lamp-1)+L"s 亮 · "+num(f.t+1-lamp)+L"s":L"  灭灯";
+            button(a,975+217*(1-up),256,206,label,Filter,1-up,focus.filter==1-up);
+        }
+        auto& q=focus.filter?l.down:l.up;
+        int wait=q.empty()?0:f.t-data.trip(q.front()).p.arriveTime;
+        a.label(975,319,430,q.empty()?L"队列为空":L"队首 #"+num(q.front())+L"    已等 "+num(wait)+L" / "+num(data.limit())+L" 秒",17,ink,true);
+        a.rect(978,341,417,6,line,3);
+        int width=int(417.0*wait/data.limit());
+        if(width) a.rect(978,341,width,6,width>=333?red:cyan);
+        a.label(976,374,426,L"队首先上梯，等候超过 T 秒离队。红色表示已等 ≥ 80%。",14,muted);
+        S cover;
+        for(int i=0;i<ELEVATOR_NUM;i++) {
+            auto& c=f.cars[i];
+            if (c.people.size()>=MAX_CAPACITY) continue;
+            if(c.target==k) cover+=num(i+1)+L" 号指派   ";
+            else if(focus.filter?(c.dir==DIR_DOWN&&c.floor>=k):(c.dir==DIR_UP&&c.floor<=k))
+                cover+=num(i+1)+L" 号顺路   ";
+        }
+        a.label(975,410,428,cover.empty()?L"当前无未满载电梯覆盖该方向":L"覆盖判断   "+cover,15,blue);
+        list(a,q,437,7);
     } else {
-        stateText = "运行中  " + std::to_string(g_speed) + "x";
-        stateBg = COL_UP;
+        a.label(975,127,260,L"乘客行程",21,ink,true);
+        button(a,1271,110,128,L"查看 1 号梯",SelectCar,0);
+        S filters[]={L"全部",L"候梯",L"乘梯",L"送达",L"超时"};
+        for(int i=0;i<5;i++) button(a,975+86*i,163,78,filters[i],Filter,i,focus.filter==i);
+        std::vector<int> ids;
+        for(int id:data.order) {
+            auto st=data.trip(id).at(f.t);
+            if (st!=P_NOT_ARRIVED && (!focus.filter || st==focus.filter)) ids.push_back(id);
+        }
+        a.label(976,225,428,L"点击乘客查看候梯、上梯和离开时间",15,muted);
+        list(a,ids,247,12);
     }
-    fillRoundBox(hdc, WIN_W - 196, 16, WIN_W - 24, 54, 10, stateBg, stateBg);
-    RECT rcState = {WIN_W - 196, 16, WIN_W - 24, 54};
-    drawTextCenter(hdc, rcState, stateText, g_fontSub, RGB(255, 255, 255));
-
-    // 2. 主体布局坐标
-    const int topY = 82;
-    const int roofH = 42;
-    const int bottomBarH = 50;
-    const int floorH = 40;
-    const int gridTopY = topY + roofH;
-    const int gridBottomY = gridTopY + floorH * MAX_FLOOR;
-
-    const int leftPanelX = 20;
-    const int floorLabelW = 60;
-    const int queueX = leftPanelX + floorLabelW + 6;
-    const int queueW = 290;
-    const int callPanelW = 24;
-    const int shaftAreaX = queueX + queueW + callPanelW + 6;
-    const int shaftW = 92;
-    const int shaftGap = 12;
-    const int shaftAreaW = ELEVATOR_NUM * shaftW + (ELEVATOR_NUM - 1) * shaftGap;
-    const int rightPanelX = shaftAreaX + shaftAreaW + 22;
-    const int rightPanelW = WIN_W - rightPanelX - 20;
-
-    fillRoundBox(hdc, leftPanelX - 4, topY, shaftAreaX + shaftAreaW + 8, gridBottomY + 12, 10, COL_PANEL, COL_BORDER);
-    drawTextUTF8(hdc, leftPanelX + 10, topY + 11, "楼层", g_fontSub, COL_TEXT);
-    drawTextUTF8(hdc, queueX + 6, topY + 11, "大厅与候梯区（蓝=上  绿=下）", g_fontSub, COL_TEXT);
-
-    // 3. 屋顶曳引机房
-    fillRectSolid(hdc, shaftAreaX - 4, topY + 2, shaftAreaX + shaftAreaW + 4, gridTopY, COL_ROOF);
-    drawLine(hdc, shaftAreaX - 6, topY + 2, shaftAreaX + shaftAreaW + 6, topY + 2, RGB(30, 41, 59), 4);
-    for (int e = 0; e < ELEVATOR_NUM; ++e) {
-        int sx = shaftAreaX + e * (shaftW + shaftGap);
-        drawPulley(hdc, sx + shaftW / 2, topY + 22, 11);
-        char elLbl[16];
-        std::snprintf(elLbl, sizeof(elLbl), "%d号", e + 1);
-        drawTextUTF8(hdc, sx + 6, topY + 6, elLbl, g_fontMini, RGB(226, 232, 240));
-    }
-
-    // 4. 14 层建筑剖面
-    for (int f = 1; f <= MAX_FLOOR; ++f) {
-        int yTop = gridTopY + (MAX_FLOOR - f) * floorH;
-        int yBot = yTop + floorH;
-        COLORREF wallBg = (f == 1) ? COL_LOBBY_BG : ((f % 2 == 0) ? COL_WALL_A : COL_WALL_B);
-        fillRectSolid(hdc, leftPanelX, yTop, shaftAreaX - 2, yBot, wallBg);
-
-        if (f == 1) {
-            drawPlant(hdc, queueX + queueW - 20, yBot - 2);
-            fillRectSolid(hdc, queueX + 6, yTop + 5, queueX + 52, yBot - 2, RGB(219, 234, 254));
-            drawLine(hdc, queueX + 29, yTop + 5, queueX + 29, yBot - 2, RGB(96, 165, 250), 2);
-            drawTextUTF8(hdc, queueX + 11, yTop + 8, "出口", g_fontMini, RGB(37, 99, 235));
-        } else {
-            drawFloorWindows(hdc, queueX + 10, yTop, floorH, 4);
-        }
-
-        drawLine(hdc, leftPanelX, yBot, shaftAreaX + shaftAreaW, yBot, COL_SLAB, (f == 1 ? 3 : 2));
-
-        COLORREF fBg = (f == 1) ? RGB(219, 234, 254) : RGB(226, 232, 240);
-        COLORREF fBd = (f == 1) ? COL_UP : COL_SLAB;
-        fillRoundBox(hdc, leftPanelX + 5, yTop + 6, leftPanelX + floorLabelW - 3, yBot - 6, 6, fBg, fBd);
-        RECT rcFl = {leftPanelX + 5, yTop + 6, leftPanelX + floorLabelW - 3, yBot - 6};
-        drawTextCenter(hdc, rcFl, std::to_string(f) + "F", g_fontFloor, (f == 1) ? COL_UP : COL_TEXT);
-
-        const Floor& fl = g_sim->getFloor(f);
-        int upCnt = fl.getUpCount();
-        int downCnt = fl.getDownCount();
-        int total = upCnt + downCnt;
-
-        int maxPeople = (f == 1) ? 6 : 9;
-        int drawn = 0;
-        int startX = queueX + queueW - 14;
-        if (f == 1) startX -= 26;
-        int stepX = 18;
-        int footY = yBot - 4;
-
-        for (int i = 0; i < upCnt && drawn < maxPeople; ++i, ++drawn) {
-            drawPersonIcon(hdc, startX - drawn * stepX, footY, COL_UP, false);
-        }
-        for (int i = 0; i < downCnt && drawn < maxPeople; ++i, ++drawn) {
-            drawPersonIcon(hdc, startX - drawn * stepX, footY, COL_DOWN, false);
-        }
-
-        if (total > 0) {
-            char buf[48];
-            if (total > maxPeople) {
-                std::snprintf(buf, sizeof(buf), "+%d ↑%d↓%d", total - maxPeople, upCnt, downCnt);
-            } else {
-                std::snprintf(buf, sizeof(buf), "↑%d  ↓%d", upCnt, downCnt);
-            }
-            int bx1 = (f == 1) ? (queueX + 58) : (queueX + 6);
-            int bx2 = bx1 + 88;
-            fillRoundBox(hdc, bx1, yTop + 9, bx2, yTop + 30, 6, RGB(255, 255, 255), COL_BORDER);
-            RECT rcCnt = {bx1, yTop + 9, bx2, yTop + 30};
-            drawTextCenter(hdc, rcCnt, buf, g_fontMini, (upCnt >= downCnt) ? COL_UP : COL_DOWN);
-        }
-
-        drawCallPanel(hdc, shaftAreaX - callPanelW + 1, yTop + floorH / 2, upCnt > 0, downCnt > 0);
-    }
-
-    // 5. 电梯井道、导轨、对重块、钢丝绳与轿厢
-    for (int e = 0; e < ELEVATOR_NUM; ++e) {
-        int sx = shaftAreaX + e * (shaftW + shaftGap);
-        int midX = sx + shaftW / 2;
-
-        fillRectSolid(hdc, sx, gridTopY, sx + shaftW, gridBottomY, COL_SHAFT_BG);
-        drawLine(hdc, sx + 8, gridTopY, sx + 8, gridBottomY, COL_RAIL, 2);
-        drawLine(hdc, sx + shaftW - 8, gridTopY, sx + shaftW - 8, gridBottomY, COL_RAIL, 2);
-
-        for (int f = 1; f < MAX_FLOOR; ++f) {
-            int ly = gridTopY + (MAX_FLOOR - f) * floorH;
-            drawLine(hdc, sx, ly, sx + shaftW, ly, COL_SHAFT_GRID, 1, PS_DOT);
-        }
-
-        const Elevator& ev = g_sim->getElevator(e);
-        double df = std::max(1.0, std::min((double)MAX_FLOOR, g_drawFloor[e]));
-
-        double cwFloor = (MAX_FLOOR + 1.0) - df;
-        int cwY = gridTopY + (int)((MAX_FLOOR - cwFloor) * floorH) + 6;
-        drawLine(hdc, sx + shaftW - 14, topY + 22, sx + shaftW - 14, cwY, RGB(148, 163, 184), 1);
-        fillRectSolid(hdc, sx + shaftW - 19, cwY, sx + shaftW - 9, cwY + 24, COL_WEIGHT);
-        drawLine(hdc, sx + shaftW - 19, cwY + 8, sx + shaftW - 9, cwY + 8, RGB(71, 85, 105), 1);
-        drawLine(hdc, sx + shaftW - 19, cwY + 16, sx + shaftW - 9, cwY + 16, RGB(71, 85, 105), 1);
-
-        int carY = gridTopY + (int)((MAX_FLOOR - df) * floorH) + 2;
-        int carH = floorH - 4;
-        drawLine(hdc, midX - 6, topY + 22, midX - 6, carY, COL_CABLE, 1);
-        drawLine(hdc, midX + 6, topY + 22, midX + 6, carY, COL_CABLE, 1);
-
-        drawElevatorCar(hdc, sx + 5, carY, sx + shaftW - 5, carY + carH, ev);
-    }
-
-    fillRectSolid(hdc, shaftAreaX - 4, gridBottomY, shaftAreaX + shaftAreaW + 4, gridBottomY + 10, RGB(71, 85, 105));
-
-    // 6. 右侧上半部：4 部电梯实时状态卡
-    const int cardPanelH = 212;
-    fillRoundBox(hdc, rightPanelX, topY, rightPanelX + rightPanelW, topY + cardPanelH, 12, COL_PANEL, COL_BORDER);
-    drawTextUTF8(hdc, rightPanelX + 16, topY + 11, "电梯实时运行仪表", g_fontSub, COL_TEXT);
-
-    int cardGap = 10;
-    int cardW = (rightPanelW - 32 - cardGap) / 2;
-    int cardH = 74;
-    for (int e = 0; e < ELEVATOR_NUM; ++e) {
-        const Elevator& ev = g_sim->getElevator(e);
-        int cx = rightPanelX + 16 + (e % 2) * (cardW + cardGap);
-        int cy = topY + 44 + (e / 2) * (cardH + cardGap);
-
-        COLORREF accent = ev.isFull() ? COL_FULL :
-                          (ev.getDir() == DIR_UP ? COL_UP :
-                          (ev.getDir() == DIR_DOWN ? COL_DOWN : COL_IDLE));
-        fillRoundBox(hdc, cx, cy, cx + cardW, cy + cardH, 8, RGB(248, 250, 252), accent, 2);
-
-        std::string dirStr = ev.isFull() ? "满员" :
-                             (ev.getDir() == DIR_UP ? "上行" :
-                             (ev.getDir() == DIR_DOWN ? "下行" : "空闲"));
-        char l1[64], l2[64];
-        std::snprintf(l1, sizeof(l1), "%d号梯 · %s", e + 1, dirStr.c_str());
-        int tgt = ev.getDispatchTarget();
-        if (tgt >= 1 && tgt <= MAX_FLOOR) {
-            std::snprintf(l2, sizeof(l2), "%dF→%dF  客 %d/%d  累 %d", ev.getCurrentFloor(), tgt, ev.getRiderCount(), MAX_CAPACITY, ev.getServedCount());
-        } else {
-            std::snprintf(l2, sizeof(l2), "%dF  客 %d/%d  累 %d", ev.getCurrentFloor(), ev.getRiderCount(), MAX_CAPACITY, ev.getServedCount());
-        }
-        drawTextUTF8(hdc, cx + 10, cy + 10, l1, g_fontSub, accent);
-        drawTextUTF8(hdc, cx + 10, cy + 41, l2, g_fontSmall, COL_TEXT);
-    }
-
-    // 7. 右侧下半部：楼层热度柱状图
-    int chartTopY = topY + cardPanelH + 12;
-    int chartBotY = gridBottomY + 12;
-    fillRoundBox(hdc, rightPanelX, chartTopY, rightPanelX + rightPanelW, chartBotY, 12, COL_PANEL, COL_BORDER);
-    drawTextUTF8(hdc, rightPanelX + 16, chartTopY + 11, "各楼层累计使用次数", g_fontSub, COL_TEXT);
-
-    int barAreaTop = chartTopY + 42;
-    int barAreaH = chartBotY - barAreaTop - 10;
-    int barRowH = barAreaH / MAX_FLOOR;
-    int barStartX = rightPanelX + 62;
-    int barMaxW = rightPanelW - 118;
-
-    for (int f = 1; f <= MAX_FLOOR; ++f) {
-        int usage = g_sim->getFloor(f).getUsageCount();
-        int ry = barAreaTop + (MAX_FLOOR - f) * barRowH;
-
-        drawTextUTF8(hdc, rightPanelX + 16, ry + (barRowH - 15) / 2,
-                     std::to_string(f) + "F", g_fontSmall, COL_TEXT);
-
-        fillRectSolid(hdc, barStartX, ry + 4, barStartX + barMaxW, ry + barRowH - 4, RGB(241, 245, 249));
-        if (usage > 0) {
-            int bw = (int)((double)usage / maxUsage * barMaxW);
-            if (bw < 6) bw = 6;
-            COLORREF bc = (usage == maxUsage && maxUsage >= 3) ? COL_BAR_HOT : COL_BAR;
-            fillRectSolid(hdc, barStartX, ry + 4, barStartX + bw, ry + barRowH - 4, bc);
-        }
-
-        drawTextUTF8(hdc, barStartX + barMaxW + 8, ry + (barRowH - 15) / 2,
-                     std::to_string(usage), g_fontSmall, COL_MUTED);
-    }
-
-    // 8. 底部交互控制栏（左侧图例 + 右侧可点击按钮）
-    int footY = WIN_H - bottomBarH;
-    fillRectSolid(hdc, 0, footY, WIN_W, WIN_H, COL_PANEL);
-    drawLine(hdc, 0, footY, WIN_W, footY, COL_BORDER, 1);
-
-    // 图例
-    drawTextUTF8(hdc, 24, footY + 15, "图例：", g_fontSmall, COL_TEXT);
-    fillRoundBox(hdc, 72,  footY + 18, 86,  footY + 32, 3, COL_UP, COL_UP);
-    drawTextUTF8(hdc, 92,  footY + 15, "上行", g_fontSmall, COL_MUTED);
-    fillRoundBox(hdc, 138, footY + 18, 152, footY + 32, 3, COL_DOWN, COL_DOWN);
-    drawTextUTF8(hdc, 158, footY + 15, "下行", g_fontSmall, COL_MUTED);
-    fillRoundBox(hdc, 204, footY + 18, 218, footY + 32, 3, COL_FULL, COL_FULL);
-    drawTextUTF8(hdc, 224, footY + 15, "满员", g_fontSmall, COL_MUTED);
-    fillRoundBox(hdc, 270, footY + 18, 284, footY + 32, 3, COL_IDLE, COL_IDLE);
-    drawTextUTF8(hdc, 290, footY + 15, "空闲", g_fontSmall, COL_MUTED);
-
-    drawTextUTF8(hdc, 442, footY + 15, "倍速/控制:", g_fontSmall, COL_TEXT);
-
-    // 交互按钮
-    drawButton(hdc, g_buttons[BTN_PAUSE],  g_paused ? "继续 [空格]" : "暂停 [空格]", g_paused, RGB(234, 88, 12));
-    drawButton(hdc, g_buttons[BTN_STEP],   "单步+1s [S]", false, COL_UP);
-    drawButton(hdc, g_buttons[BTN_SPD_1],  "1x",  g_speed == 1,  COL_UP);
-    drawButton(hdc, g_buttons[BTN_SPD_2],  "2x",  g_speed == 2,  COL_UP);
-    drawButton(hdc, g_buttons[BTN_SPD_5],  "5x",  g_speed == 5,  COL_UP);
-    drawButton(hdc, g_buttons[BTN_SPD_10], "10x", g_speed == 10, COL_UP);
-    drawButton(hdc, g_buttons[BTN_EXIT],   "返回菜单", false, COL_FULL);
 }
 
-// ================= 窗口消息处理 =================
-static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    switch (msg) {
-        case WM_TIMER: {
-            if (wParam == TIMER_ID && g_sim && !g_paused && !g_sim->isFinished()) {
-                g_simAccum += (TIMER_MS / 1000.0) * g_speed;
-                while (g_simAccum >= 1.0 && !g_sim->isFinished()) {
-                    g_sim->tick();
-                    g_simAccum -= 1.0;
-                }
+struct Window {
+    Monitor ui;
+    ULONGLONG stamp=0;
+    float scale=1,dx=0,dy=0;
+    explicit Window(Simulator& sim):ui(sim) {}
+    void paint(HWND hwnd) {
+        PAINTSTRUCT ps;
+        HDC dc=BeginPaint(hwnd,&ps);
+        RECT r; GetClientRect(hwnd,&r);
+        if(r.right>0 && r.bottom>0) {
+            scale=std::min(float(r.right)/W,float(r.bottom)/H);
+            dx=(r.right-W*scale)/2; dy=(r.bottom-H*scale)/2;
+            Bitmap image(r.right,r.bottom,PixelFormat32bppPARGB);
+            {
+                Graphics g(&image);
+                g.Clear(col(bg)); g.TranslateTransform(dx,dy); g.ScaleTransform(scale,scale);
+                ui.draw(g);
             }
-            if (g_sim) {
-                for (int e = 0; e < ELEVATOR_NUM; ++e) {
-                    double target = (double)g_sim->getElevator(e).getCurrentFloor();
-                    double diff = target - g_drawFloor[e];
-                    g_drawFloor[e] = (std::fabs(diff) < 0.02) ? target : (g_drawFloor[e] + diff * 0.25);
-                }
-            }
-            InvalidateRect(hwnd, nullptr, FALSE);
-            return 0;
+            Graphics screen(dc);
+            screen.DrawImage(&image,0,0,r.right,r.bottom);
         }
-        case WM_MOUSEMOVE: {
-            int mx = LOWORD(lParam);
-            int my = HIWORD(lParam);
-            int hit = hitTestButton(mx, my);
-            if (hit != g_hoverBtn) {
-                g_hoverBtn = hit;
-                InvalidateRect(hwnd, nullptr, FALSE);
-            }
-            SetCursor(LoadCursor(nullptr, (hit != BTN_NONE) ? IDC_HAND : IDC_ARROW));
-            return 0;
-        }
-        case WM_LBUTTONDOWN: {
-            int mx = LOWORD(lParam);
-            int my = HIWORD(lParam);
-            int hit = hitTestButton(mx, my);
-            if (hit == BTN_PAUSE) {
-                g_paused = !g_paused;
-            } else if (hit == BTN_STEP) {
-                if (g_sim && !g_sim->isFinished()) {
-                    g_paused = true;
-                    g_sim->tick();
-                }
-            } else if (hit == BTN_SPD_1) {
-                g_speed = 1;
-            } else if (hit == BTN_SPD_2) {
-                g_speed = 2;
-            } else if (hit == BTN_SPD_5) {
-                g_speed = 5;
-            } else if (hit == BTN_SPD_10) {
-                g_speed = 10;
-            } else if (hit == BTN_EXIT) {
-                DestroyWindow(hwnd);
-                return 0;
-            }
-            if (hit != BTN_NONE) {
-                InvalidateRect(hwnd, nullptr, FALSE);
-            }
-            return 0;
-        }
-        case WM_KEYDOWN: {
-            if (wParam == VK_SPACE) {
-                g_paused = !g_paused;
-            } else if (wParam == 'S') {
-                if (g_sim && !g_sim->isFinished()) {
-                    g_paused = true;
-                    g_sim->tick();
-                }
-            } else if (wParam == VK_UP && g_speed < 10) {
-                ++g_speed;
-            } else if (wParam == VK_DOWN && g_speed > 1) {
-                --g_speed;
-            } else if (wParam == VK_ESCAPE) {
-                DestroyWindow(hwnd);
-            }
-            InvalidateRect(hwnd, nullptr, FALSE);
-            return 0;
-        }
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC hdc = BeginPaint(hwnd, &ps);
-
-            HDC memDC = CreateCompatibleDC(hdc);
-            HBITMAP memBmp = CreateCompatibleBitmap(hdc, WIN_W, WIN_H);
-            HBITMAP oldBmp = (HBITMAP)SelectObject(memDC, memBmp);
-
-            renderScene(memDC);
-            BitBlt(hdc, 0, 0, WIN_W, WIN_H, memDC, 0, 0, SRCCOPY);
-
-            SelectObject(memDC, oldBmp);
-            DeleteObject(memBmp);
-            DeleteDC(memDC);
-
-            EndPaint(hwnd, &ps);
-            return 0;
-        }
-        case WM_DESTROY: {
-            KillTimer(hwnd, TIMER_ID);
-            PostQuitMessage(0);
-            return 0;
-        }
-        default:
-            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        EndPaint(hwnd,&ps);
     }
+    static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
+        if(msg==WM_NCCREATE)
+            SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
+        auto* w=reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+        if(!w) return DefWindowProcW(hwnd,msg,wp,lp);
+        auto& m=w->ui;
+        switch(msg) {
+        case WM_PAINT: w->paint(hwnd); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_GETMINMAXINFO:
+            reinterpret_cast<MINMAXINFO*>(lp)->ptMinTrackSize={960,605}; return 0;
+        case WM_TIMER: {
+            auto now=GetTickCount64();
+            double delta=(now-w->stamp)*0.001;
+            w->stamp=now;
+            if(!m.anim&&(m.paused||m.ended())) return 0;
+            m.update(delta); break;
+        }
+        case WM_MOUSEMOVE: case WM_LBUTTONDOWN: {
+            int x=int((GET_X_LPARAM(lp)-w->dx)/w->scale);
+            int y=int((GET_Y_LPARAM(lp)-w->dy)/w->scale);
+            Hit hit=m.pick(x,y);
+            SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(hit.act?32649:32512)));
+            if(msg==WM_LBUTTONDOWN) {
+                if(hit.act==Exit) {DestroyWindow(hwnd); return 0;}
+                m.change(hit.act,hit.act==TimeBar?x:hit.value);
+            }
+            m.mx=x; m.my=y;
+            break;
+        }
+        case WM_KEYDOWN:
+            switch(wp) {
+            case VK_ESCAPE: DestroyWindow(hwnd); return 0;
+            case VK_SPACE: m.change(Play); break;
+            case VK_LEFT: m.change(Prev); break;
+            case VK_RIGHT: case 'S': m.change(Next); break;
+            case VK_UP: m.change(Speed,m.speed+1); break;
+            case VK_DOWN: m.change(Speed,m.speed-1); break;
+            case VK_END: m.change(Live); break;
+            default: return DefWindowProcW(hwnd,msg,wp,lp);
+            }
+            break;
+        case WM_DESTROY: KillTimer(hwnd,1); PostQuitMessage(0); return 0;
+        default:return DefWindowProcW(hwnd,msg,wp,lp);
+        }
+        InvalidateRect(hwnd,nullptr,FALSE);
+        return 0;
+    }
+};
 }
 
 void Visualizer2D::run(Simulator& sim) {
-    g_sim = &sim;
-    g_paused = false;
-    g_speed = 1;
-    g_simAccum = 0.0;
-    g_hoverBtn = BTN_NONE;
-    for (int e = 0; e < ELEVATOR_NUM; ++e) {
-        g_drawFloor[e] = (double)sim.getElevator(e).getCurrentFloor();
-    }
-
-    initButtons();
-    initFonts();
-
-    HINSTANCE hInst = GetModuleHandleW(nullptr);
-    const wchar_t* clsName = L"ElevatorVis2DClass";
-
-    static bool classRegistered = false;
-    if (!classRegistered) {
-        WNDCLASSW wc = {};
-        wc.lpfnWndProc = WndProc;
-        wc.hInstance = hInst;
-        wc.lpszClassName = clsName;
-        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
-        if (RegisterClassW(&wc)) {
-            classRegistered = true;
+    SetProcessDPIAware();
+    GdiplusStartupInput input;
+    ULONG_PTR token;
+    if(GdiplusStartup(&token,&input,nullptr)!=Ok) return;
+    WNDCLASSW wc{};
+    wc.style=CS_HREDRAW|CS_VREDRAW;
+    wc.hInstance=GetModuleHandleW(nullptr);
+    wc.lpszClassName=L"NEU_Elevator_Monitor";
+    wc.lpfnWndProc=Window::proc;
+    RegisterClassW(&wc);
+    RECT area{};
+    SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
+    int width=area.right-area.left, height=area.bottom-area.top;
+    float scale=std::min({1.25f,(width-32.f)/W,(height-64.f)/H});
+    RECT r{0,0,LONG(W*scale),LONG(H*scale)};
+    AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
+    int ww=r.right-r.left,wh=r.bottom-r.top;
+    Window w(sim);
+    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"东北大学  |  电梯群运行监控",WS_OVERLAPPEDWINDOW,
+        area.left+(width-ww)/2,area.top+(height-wh)/2,ww,wh,nullptr,nullptr,wc.hInstance,&w);
+    if(hwnd) {
+        ShowWindow(hwnd,SW_SHOW);
+        UpdateWindow(hwnd);
+        w.stamp=GetTickCount64();
+        SetTimer(hwnd,1,33,nullptr);
+        MSG msg;
+        while(GetMessageW(&msg,nullptr,0,0)>0) {
+            TranslateMessage(&msg); DispatchMessageW(&msg);
         }
     }
-
-    RECT wr = {0, 0, WIN_W, WIN_H};
-    AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX & ~WS_THICKFRAME, FALSE);
-
-    HWND hwnd = CreateWindowExW(
-        0, clsName, L"电梯运行模拟 2D 可视化",
-        WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX & ~WS_THICKFRAME,
-        CW_USEDEFAULT, CW_USEDEFAULT,
-        wr.right - wr.left, wr.bottom - wr.top,
-        nullptr, nullptr, hInst, nullptr
-    );
-
-    ShowWindow(hwnd, SW_SHOW);
-    UpdateWindow(hwnd);
-    SetTimer(hwnd, TIMER_ID, TIMER_MS, nullptr);
-
-    MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0)) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
-
-    cleanupFonts();
-    g_sim = nullptr;
+    GdiplusShutdown(token);
 }

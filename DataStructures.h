@@ -183,6 +183,11 @@ public:
     const Passenger &getFront(){
         return head->next->data;
     }
+    // 监控端按出队次序读取，不能修改节点或移动队头。
+    template<class Visitor>
+    void visit(Visitor read) const {
+        for (const Node* n = head->next; n; n = n->next) read(n->data);
+    }
 };
 
 /*  使用循环队列进行练习

@@ -12,6 +12,14 @@ void Stats::printReport(const Simulator& sim) {
     std::cout << "总到达人数: " << arrived << " 人 | 超时放弃: " << timeout
               << " 人 (超时率: " << std::fixed << std::setprecision(1) << timeoutRate << "%)\n";
 
+    const auto& m=sim.readings();
+    std::cout<<std::setprecision(3)<<"总输入 "<<arrived+sim.getPendingCount()<<" | 已送达 "<<m.served
+             <<" | 空载跨层 "<<m.empty<<" | 全员累计等待 "<<m.wait<<" 人秒"
+             <<" | 已到达者平均 "<<(arrived?double(m.wait)/arrived:0)<<" 秒"<<std::endl;
+    std::cout<<"已上梯 "<<m.boarded<<" | 平均等待 ";
+    if(m.boarded)std::cout<<double(m.sum)/m.boarded<<" 秒 | 最长等待 "<<m.peak<<" 秒";
+    else std::cout<<"-- | 最长等待 --";
+    std::cout<<std::defaultfloat<<std::setprecision(6)<<std::endl;
     // 1. 把 1~14 层使用人次装进数组
     FloorStat list[MAX_FLOOR];
     for (int f = 1; f <= MAX_FLOOR; ++f) {
