@@ -8,7 +8,7 @@ int main(){
         auto ok=[&](int j,int i){return mask&(1<<(4*j+i));};
         auto w=[&](int j,int i){return augment::Cost{(7*j+3*i+mask)%11-5,0,0};};
         int best[]={0,999,999,999};
-        std::function<void(int,int,int,int)> visit=[&](int j,int used,int k,int c){
+        std::function<void(int,int,int,int)>visit=[&](int j,int used,int k,int c){
             if(j==3){best[k]=std::min(best[k],c);return;}
             visit(j+1,used,k,c);
             for(int i=0;i<4;i++)if(ok(j,i)&&!(used&(1<<i)))

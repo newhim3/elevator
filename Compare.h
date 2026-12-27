@@ -8,8 +8,8 @@
 #include <cmath>
 inline void comparePolicies(DataManager& dm,int limit){
     if(!dm.size())return;
-    std::array<Simulator,4> s;
-    std::unique_ptr<monitor::History> h[4];
+    std::array<Simulator,4>s;
+    std::unique_ptr<monitor::History>h[4];
     for(int i=0;i<4;i++){
         s[i].setPolicy(8+i);
         s[i].setMaxWaitTime(limit);

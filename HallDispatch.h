@@ -9,7 +9,7 @@
 // 控制器的全部输入。没有 Passenger、Floor 或队列接口。
 namespace hall {
 struct Call {
-    int floor, first;
+    int floor,first;
     Direction dir;
 };
 struct Cabin {
@@ -20,9 +20,9 @@ struct Cabin {
 };
 using Fleet=std::array<Cabin,ELEVATOR_NUM>;
 struct Score {
-    int count=-1, timely=0;
-    long long age=0, travel=0;
-    std::array<int,ELEVATOR_NUM> owner{{-1,-1,-1,-1}};
+    int count=-1,timely=0;
+    long long age=0,travel=0;
+    std::array<int,ELEVATOR_NUM>owner{{-1,-1,-1,-1}};
     bool better(const Score& other,bool timed)const{
         auto key=[&](const Score& a){
             return std::make_tuple(a.count,timed?a.timely:0,-a.travel,timed?a.age:0LL);
@@ -31,10 +31,10 @@ struct Score {
     }
 };
 struct Decision {
-    int time=0, limit=0;
+    int time=0,limit=0;
     bool timed=true;
     Fleet cars{};
-    std::vector<Call> calls;
+    std::vector<Call>calls;
     Score best;
     int age(int j)const{return time-calls[j].first;}
     int eta(int j,int i)const{
@@ -48,7 +48,7 @@ struct Decision {
         best.owner=augment::solve(int(calls.size()),
             [&](int,int i){return cars[i].ready;},
             [&](int j,int i){
-                return augment::Cost{timed && margin(j,i)>=0?-1:0,eta(j,i),timed?-1LL*age(j):0};
+                return augment::Cost{timed&&margin(j,i)>=0?-1:0,eta(j,i),timed?-1LL*age(j):0};
             });
         for(int i=0;i<ELEVATOR_NUM;i++){
             int j=best.owner[i];
@@ -75,7 +75,7 @@ struct Lamps {
             int v=stamp[f][dir==DIR_UP];
             if(!v)continue;
             bool booked=false;
-            for(auto& car:fleet)if(car.target==f && car.booked==dir)booked=true;
+            for(auto& car:fleet)if(car.target==f&&car.booked==dir)booked=true;
             if(!booked)d.calls.push_back({f,v-1,dir});
         }
         d.solve();

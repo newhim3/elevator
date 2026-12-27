@@ -30,7 +30,7 @@ int main(){
                 res.wait+=(p.boardTime<0?p.finishTime:p.boardTime)-p.arriveTime;
                 if(p.boardTime>=0)res.servedWait+=p.boardTime-p.arriveTime;
             }
-            assert(res.wait==s.readings().wait && res.servedWait==s.readings().sum);
+            assert(res.wait==s.readings().wait&&res.servedWait==s.readings().sum);
             assert(res.wait==res.servedWait+res.lost*(limit+1));
             totals[i].lost+=res.lost;
             totals[i].wait+=res.wait;

@@ -10,8 +10,8 @@ constexpr int M=ELEVATOR_NUM;
 using Owners=std::array<int,M>;
 using Cost=std::array<long long,3>;
 struct Path {
-    Owners before{}, after{}, calls{}, cars{};
-    int length=0, candidates=0;
+    Owners before{},after{},calls{},cars{};
+    int length=0,candidates=0;
     Cost delta{};
 };
 using Trace=std::vector<Path>;
@@ -42,7 +42,7 @@ Owners solve(int rows,Allowed allowed,Weight weight,Trace* trace=nullptr){
         path.before=path.after=owner;
         bool seen[M]{};
         int candidates=0;
-        auto dfs=[&](auto&& self,int j,int depth,Cost delta)->void{
+        auto dfs=[&](auto&&self,int j,int depth,Cost delta)->void{
             for(int i=0;i<M;i++){
                 if(seen[i]||!allowed(j,i))continue;
                 int old=owner[i];

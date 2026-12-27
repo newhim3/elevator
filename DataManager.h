@@ -10,17 +10,17 @@ private:
 
 public:
     // 1. 合法性校验（拦截楼层越界、同层起止、负数时间、ID 重复）
-    bool isValid(const Passenger& p, bool checkDuplicateId=true);
+    bool isValid(const Passenger& p,bool checkDuplicateId=true);
 
     // 2. 三种输入方式：随机生成、文件读写、人工录入
-    void generateRandom(int count, int maxTime=120, bool morningPeak=true);
-    bool loadFromFile(const std::string& filename, int& loadedCnt, int& skippedCnt);
+    void generateRandom(int count,int maxTime=120,bool morningPeak=true);
+    bool loadFromFile(const std::string& filename,int& loadedCnt,int& skippedCnt);
     bool saveToFile(const std::string& filename) const;
     bool addManual(const Passenger& p);
 
     // 3. 查询、修改、删除与打印
     Passenger* queryById(int id);
-    bool updatePassenger(int id, int newArriveTime, int newStart, int newTarget);
+    bool updatePassenger(int id,int newArriveTime,int newStart,int newTarget);
     bool deleteById(int id);
     void printAll() const;
     void clear();

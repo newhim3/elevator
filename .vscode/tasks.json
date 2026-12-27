@@ -4,7 +4,7 @@
         {
             "type": "process",
             "label": "C/C++: g++.exe 生成电梯项目",
-            "command": "g++.exe",
+            "command": "D:/mingw64/bin/g++.exe",
             "args": [
                 "-fdiagnostics-color=always",
                 "-D_WIN32_WINNT=0x0601",
