@@ -1,7 +1,7 @@
 #include "Simulator.h"
 #include <cmath>
 
-Simulator::Simulator(int maxWaitT){
+Simulator::Simulator(int maxWaitT, bool matching) : useGraph(matching){
     currentTime=0;
     maxWaitTime=maxWaitT;
     totalArrived=0;
@@ -45,7 +45,9 @@ void Simulator::tick(){
     }
 
     sampleButtons();
-    dispatchElevators();
+    if(policy>=10)dispatchHall();
+    else if(useGraph) dispatchMatching();
+    else dispatchElevators();
 
     for(int i=0;i<ELEVATOR_NUM;i++){
         auto& car=elevators[i];
@@ -59,6 +61,7 @@ void Simulator::tick(){
         if(car.peakWait()>metrics.peak)metrics.peak=car.peakWait();
     }
 
+    if(policy>=10)observeLamps();
     sampleButtons();
     metrics.queue=totalArrived-totalTimeout-metrics.boarded;
     currentTime++;
@@ -80,6 +83,30 @@ bool Simulator::isFloorCovered(int f,Direction reqDir) const{
         }
     }
     return false;
+}
+
+// 先固定本秒的候选集合，全部求解完毕后才修改电梯目标。
+void Simulator::dispatchMatching() {
+    DispatchGraph g;
+    g.time=currentTime;
+    for(int i=0;i<ELEVATOR_NUM;++i) {
+        g.position[i]=elevators[i].getCurrentFloor();
+        if(elevators[i].isAvailableForDispatch()) g.available|=1<<i;
+    }
+    if(!g.available) return;
+    for(int f=1;f<=MAX_FLOOR;++f) {
+        int lights=0;
+        if(floors[f].hasWaiting(DIR_UP) && !isFloorCovered(f,DIR_UP)) lights|=1;
+        if(floors[f].hasWaiting(DIR_DOWN) && !isFloorCovered(f,DIR_DOWN)) lights|=2;
+        if(!lights) continue;
+        g.floor[g.count]=f;
+        g.lights[g.count++]=lights;
+    }
+    if(!g.count) return;
+    g.solve();
+    lastDecision=g;
+    for(int j=0;j<g.count;++j)
+        if(g.owner[j]) elevators[g.owner[j]-1].assignTarget(g.floor[j]);
 }
 
 //排电梯算法
@@ -146,3 +173,26 @@ int Simulator::getTotalTimeout() const { return totalTimeout; }
 int Simulator::getPendingCount() const { return pendingList.size(); }
 const Elevator& Simulator::getElevator(int index) const { return elevators[index]; }
 const Floor& Simulator::getFloor(int floorNum) const { return floors[floorNum]; }
+
+// 按钮只报告有无请求。上下客后再采一次以捕获本秒熄灯。
+void Simulator::observeLamps(){
+    for(int f=1;f<=MAX_FLOOR;f++)for(Direction dir:{DIR_UP,DIR_DOWN})
+        lamps.observe(f,dir,floors[f].hasWaiting(dir),currentTime);
+}
+void Simulator::dispatchHall(){
+    observeLamps();
+    hall::Fleet fleet{};
+    for(int i=0;i<4;i++){
+        auto& e=elevators[i];
+        fleet[i]={e.getCurrentFloor(),e.isAvailableForDispatch() && e.moveSeconds()==0,
+                  e.getDispatchTarget(),e.reserved()};
+    }
+    constexpr int responseGoal=4*MOVE_TIME; // 固定服务目标，与乘客耐心上限 T 无关
+    auto d=lamps.plan(currentTime,responseGoal,fleet,policy==10);
+    if(!d.best.count)return;
+    hallDecision=std::make_shared<hall::Decision>(d);
+    for(int i=0;i<4;i++)if(d.best.owner[i]>=0){
+        auto& q=d.calls[d.best.owner[i]];
+        elevators[i].reserve(q.floor,q.dir);
+    }
+}

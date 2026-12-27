@@ -5,14 +5,13 @@
             "name": "调试电梯项目",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${fileDirname}/main.exe",
+            "program": "${workspaceFolder}/innovation.exe",
             "args": [],
             "stopAtEntry": false,
-            "cwd": "${fileDirname}",
+            "cwd": "${workspaceFolder}",
             "environment": [],
             "externalConsole": false,
             "MIMode": "gdb",
-            "miDebuggerPath": "D:/mingw64/bin/gdb.exe",
             "preLaunchTask": "C/C++: g++.exe 生成电梯项目",
             "setupCommands": [
                 {

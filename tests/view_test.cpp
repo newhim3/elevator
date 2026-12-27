@@ -23,6 +23,27 @@ int main(){
  draw(m,nullptr);click(m,1280,694,Walk);assert(m.step==1);draw(m,L"greedy.png");
  m.change(Graph);m.change(Play);m.update(500);assert(s.readings().wait==33&&s.readings().empty==7);
  assert(!s.readings().on[5][0]);}
- // EXTENSION
+ for(int T:{60,20}){
+ Simulator l(T),r(T,true);r.setPolicy(9);d.exportToSimulator(l);d.exportToSimulator(r);
+ Monitor m(l,&r);m.update(26);draw(m,L"duo.png");
+ click(m,1260,112,Inspect);draw(m,nullptr);click(m,408,701,Animate);
+ for(int k=1;k<=8;k++){m.update(1.5);assert(m.step==k&&l.getTime()==27&&r.getTime()==27);
+    draw(m,k==6?L"trace.png":k==7?L"back.png":k==8?L"result.png":nullptr);}
+ assert(!m.anim);click(m,1000,367,Choose);assert(m.step==6);
+ DispatchGraph copy=m.decision();DispatchGraph::Trace rounds;copy.solve(&rounds);
+ assert(rounds.size()==2&&rounds[0].delta[0]==1&&rounds[1].delta[0]==4);
+ assert(rounds[1].length==2&&rounds[1].before[0]==0&&rounds[1].after[0]==1&&rounds[1].after[1]==0);
+ click(m,800,135,Action::Matrix);draw(m,nullptr);click(m,1090,299,Edge);draw(m,L"edge.png");
+ click(m,1190,802,Graph);m.change(Play);m.update(500);
+ assert(m.ended()&&l.readings().wait==(T==60?33:25)&&r.readings().wait==18);
+ assert(r.readings().empty==6&&l.readings().empty==(T==60?7:6));
+ draw(m,T==20?L"final20.png":L"final60.png");
+ m.change(TimeBar,361);assert(m.now()==0);for(int i=0;i<36;i++)m.change(Next);
+ assert(m.data.view().t==36&&m.peer->view().t==36);draw(m,L"moving.png");
+ m.change(Live);assert(m.ended());
+}
+{Simulator s;DataManager peak;peak.loadFromFile("examples/peak.txt",n,b);peak.exportToSimulator(s);
+ Monitor m(s);m.update(26);m.change(SelectFloor,8);draw(m,L"floor.png");}
+
  GdiplusShutdown(tok);std::cout<<"verified"<<std::endl;
 }
