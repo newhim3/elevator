@@ -5,6 +5,7 @@
 
 class Elevator{
 private:
+    Direction booking=DIR_IDLE;
     int id;
     int currentFloor;
     Direction dir;
@@ -43,6 +44,12 @@ public:
 
     // 接收调度器命令：去指定楼层接人
     void assignTarget(int floor);
+    Direction reserved()const{return booking;}
+    void reserve(int floor,Direction way){
+        assignTarget(floor);
+        if(floor==currentFloor){isMoving=false;moveTimer=0;}
+        booking=way;
+    }
 
     // 核心：每秒推进一次状态
     void stepOneSecond(Floor floors[],int now);

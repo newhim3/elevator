@@ -6,7 +6,7 @@
 class Visualizer2D {
 public:
     // 启动 Win32 运行监控，关闭窗口后返回控制台
-    static void run(Simulator& sim);
+    static void run(Simulator& sim,Simulator* peer=nullptr);
 };
 
 
@@ -29,6 +29,8 @@ struct Landing {
 };
 struct Frame {
     Telemetry log;
+    DispatchGraph graph;
+    std::shared_ptr<const hall::Decision> smart;
     int t, pending, arrived, lost, served = 0, riding = 0;
     std::array<Car,ELEVATOR_NUM> cars;
     std::array<Landing,MAX_FLOOR+1> floors;
@@ -73,6 +75,8 @@ public:
     const Frame& view() const { return frames[cursor]; }
     int first() const { return frames.front().t; }
     int last() const { return frames.back().t; }
+    int mode()const{return sim.mode();}
+    bool matching() const { return sim.usesMatching(); }
     int limit() const { return sim.getMaxWaitTime(); }
     bool live() const { return view().t == last(); }
     bool done() const { return live() && sim.isFinished(); }
@@ -84,6 +88,8 @@ public:
         if (!sim.isFinished()) sim.tick();
         Frame f{};
         f.log=sim.readings();
+        f.graph=sim.decision();
+        f.smart=sim.latest();
         f.t = t;
         f.arrived = sim.getTotalArrived();
         f.lost = sim.getTotalTimeout();

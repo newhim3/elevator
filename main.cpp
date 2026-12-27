@@ -3,6 +3,7 @@
 #include "Simulator.h"
 #include "Visualizer2D.h"
 #include "Stats.h"
+#include "Compare.h"
 #include <windows.h>
 using namespace std;
 
@@ -26,7 +27,7 @@ int main() {
         cout << "5. 查询 / 修改 / 删除乘客数据\n";
         cout << "6. 保存当前数据到 data.txt\n";
         cout << "7. 修改乘客等待超时上限 T\n";
-        cout << "8. 打开四梯运行监控与回放\n";
+        cout << "8. 原版逐层贪心调度\n9. 二分图匹配调度与决策可视化\n10. 厅灯时限二分图匹配\n11. 对照组（同条件最短总 ETA）\n12. 四策略同步时间对照\n13. 贪心与二分图同屏运行\n";
         cout << "0. 退出系统\n";
         cout << "请选择操作: ";
 
@@ -129,13 +130,26 @@ int main() {
                 cout << "输入非法，T 必须为正整数。\n";
             }
         }
-        else if (op == 8) {
+        else if(op==13){
+            if(!dm.size()){cout<<"请先录入数据。"<<endl;continue;}
+            Simulator left(maxWaitT),right(maxWaitT,true);
+            right.setPolicy(9);
+            dm.exportToSimulator(left); dm.exportToSimulator(right);
+            Visualizer2D::run(left,&right);
+            cout<<"贪心 / "<<(left.isFinished()?"已结束":"阶段统计")<<endl;
+            Stats::printReport(left);
+            cout<<"二分图 / "<<(right.isFinished()?"已结束":"阶段统计")<<endl;
+            Stats::printReport(right);
+        }
+        else if(op==12){comparePolicies(dm,maxWaitT);}
+        else if (op >=8 && op<=11) {
             if (dm.size() == 0) {
                 cout << "当前没有乘客数据，请先选择 1 / 2 / 3 录入数据！\n";
                 continue;
             }
             // 创建本次仿真器并导入乘客数据
-            Simulator sim(maxWaitT);
+            Simulator sim(maxWaitT,op==9);
+            sim.setPolicy(op);
             dm.exportToSimulator(sim);
 
             cout << "点击楼层、电梯或乘客查看详情。空格暂停，左右键回看或单步，上下键变速，Esc 返回菜单。\n";

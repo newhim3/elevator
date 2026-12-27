@@ -2,29 +2,29 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "type": "cppbuild",
+            "type": "process",
             "label": "C/C++: g++.exe 生成电梯项目",
-            "command": "D:/mingw64/bin/g++.exe",
+            "command": "g++.exe",
             "args": [
                 "-fdiagnostics-color=always",
-                "-BD:/mingw64/bin/",
+                "-D_WIN32_WINNT=0x0601",
                 "-static",
                 "-g",
                 "-std=c++17",
-                "${fileDirname}/main.cpp",
-                "${fileDirname}/Elevator.cpp",
-                "${fileDirname}/Floor.cpp",
-                "${fileDirname}/Simulator.cpp",
-                "${fileDirname}/DataManager.cpp",
-                "${fileDirname}/Stats.cpp",
-                "${fileDirname}/Visualizer2D.cpp",
+                "main.cpp",
+                "Elevator.cpp",
+                "Floor.cpp",
+                "Simulator.cpp",
+                "DataManager.cpp",
+                "Stats.cpp",
+                "Visualizer2D.cpp",
                 "-o",
-                "${fileDirname}/main.exe",
-                "-lgdiplus",
-                "-lgdi32"
+                "innovation.exe",
+                "-lgdi32",
+                "-lgdiplus"
             ],
             "options": {
-                "cwd": "${fileDirname}"
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$gcc"

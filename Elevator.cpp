@@ -67,13 +67,22 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
             servedCount+=outCnt; //这部电梯今天一共送的人数
         }
     }
+    if(booking!=DIR_IDLE && currentFloor!=dispatchTarget){
+        // 仅智能预约空梯直达，途中不额外接人。
+        isMoving=true;
+        return;
+    }
+    Direction requested=booking;
+    booking=DIR_IDLE;
     if(currentFloor==dispatchTarget){
         dispatchTarget=-1;
         isReturningToOne=false;
     }
 
     if(riders.empty() && dispatchTarget==-1){
-        if(floors[currentFloor].hasWaiting(DIR_UP)){
+        if(requested!=DIR_IDLE && floors[currentFloor].hasWaiting(requested)){
+            dir=requested;
+        }else if(floors[currentFloor].hasWaiting(DIR_UP)){
             dir=DIR_UP;
         }else if(floors[currentFloor].hasWaiting(DIR_DOWN)){
             dir=DIR_DOWN;
@@ -133,4 +142,3 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
         }
     }
 }
-
