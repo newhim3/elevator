@@ -6,8 +6,6 @@
 #include <cmath>
 #include <string>
 #include "Visualizer2D.h"
-#include "MonitorHistory.h"
-
 namespace {
 using namespace Gdiplus;
 using namespace monitor;
@@ -113,17 +111,17 @@ struct Monitor {
         a.label(x,y+16,w,s,15,on?bg:ink,on,true);
     }
     void change(Action act,int val=0) {
-        if(act==Play||act==Next||act==Prev||act==Live||act==TimeBar){
+        if((act==Play||act==Next||act==Prev||act==Live||act==TimeBar)){
             anim=tracing=false;detail=-1;step=cell=-1;
             
             step=0;
         }
         switch(act) {
-        case Choose:case Walk:
+        case Choose:case Walk: paused=true;
             anim=false;cell=-1;step=std::clamp(act==Choose?val:step+val,0,maxStep());
             
             break;
-        case Graph:graph=!graph;step=0;if(graph)paused=true;break;
+        case Graph:graph=!graph;step=0;break;
 
         case Person:
             if (focus.mode!=Person) previous=focus;
@@ -138,11 +136,11 @@ struct Monitor {
         case Filter: focus.filter=val; focus.page=0; break;
         case Drive: focus.filter=!focus.filter; break;
         case Rotate: angle=std::clamp(angle+0.24f*val,-1.18f,1.18f); break;
-        case Play: if (!data.done()) paused=!paused; break;
-        case Prev: paused=true; elapsed=0; data.seek(data.view().t-1); break;
-        case Next: paused=true; elapsed=0; data.advance(); break;
-        case Live: data.seek(data.last()); elapsed=0; paused=false; break;
-        case TimeBar:
+        case Play: step=0;if (!data.done()) paused=!paused; break;
+        case Prev: step=0;paused=true; elapsed=0; data.seek(data.view().t-1); break;
+        case Next: step=0;paused=true; elapsed=0; data.advance(); break;
+        case Live: step=0;data.seek(data.last()); elapsed=0; paused=false; break;
+        case TimeBar: step=0;
             paused=true; elapsed=0;
             data.seek(data.first()+int((data.last()-data.first())*(val-361)/332.0+0.5));
             break;
@@ -177,7 +175,70 @@ struct Monitor {
     void draw(Graphics& g);
 };
 
-#include "DecisionView.h"
+// The rows are captured before each assignTarget(), not reconstructed from final routes.
+void Monitor::greedy(Canvas& a){
+    auto& f=data.view();
+    auto& log=f.log;
+    a.label(48,134,540,L"逐层贪心   /   本秒呼叫检查",23,ink,true);
+    a.label(640,134,280,L"扫描时刻   "+clockText(f.t),18,gold);
+    if(log.steps.empty()){
+        a.label(48,211,850,L"本秒没有待处理的厅外呼叫",24,cyan,true);
+        a.label(48,258,855,L"已在车内的乘客仍会继续乘梯。下表为本秒结束时的车辆状态。",17,muted);
+        for(int i=0;i<4;i++){
+            auto& car=f.cars[i];int y=333+i*73;
+            a.rect(44,y-28,872,57,bg,8);
+            a.label(60,y,120,lift(i),18,ink,true);
+            a.label(210,y,205,floorText(car.floor)+state(car),18,tint(car));
+            a.label(420,y,155,num(int(car.people.size()))+L" 人",17);
+            a.label(575,y,320,car.target>0?L"当前目标  "+floorText(car.target):L"无外呼目标",17,muted);
+        }
+        a.label(48,673,854,L"继续播放可跟随模拟时钟，左右键可逐秒检查历史。",17,muted);
+        a.label(984,140,400,L"本秒新增派单    0 单",21,ink,true);
+        summary(a,983,505,f);return;
+    }
+    int n=int(log.steps.size()),j=std::clamp(step,0,n-1);
+    auto& r=log.steps[j];
+
+    a.label(48,209,800,floorText(r.floor)+(r.dir==DIR_UP?L"  ↑    ":L"  ↓    ")+(r.car>=0?L"派给 "+lift(r.car):r.car==-2?S(L"已有车覆盖，跳过"):S(L"暂无可派车，继续等待")),26,gold,true);
+    const wchar_t* titles[]={L"电梯",L"位置",L"距离 / 层",L"可派状态",L"本次选择"};
+    for(int i=0;i<5;i++)a.label(55+169*i,277,160,titles[i],16,muted);
+    for(int i=0;i<4;i++){
+        int y=335+69*i,d=std::abs(r.pos[i]-r.floor);
+        bool selected=r.car==i,ok=r.mask&(1<<i),taken=false;
+        for(int k=0;k<j;k++)taken|=log.steps[k].car==i;
+        int color=selected?gold:ok?ink:muted;
+        a.rect(42,y-28,875,56,selected?0x403322:bg,8);
+        a.label(55,y,155,lift(i),19,color,true);
+        a.label(224,y,125,floorText(r.pos[i]),18,color);
+        a.label(393,y,125,num(d),19,color);
+        a.label(562,y,164,ok?L"可用":taken?L"本轮已派":L"执行任务",17,color);
+        a.label(731,y,165,r.car==-2?L"无需重派":selected?L"最近 · 选中":!ok?L"不可选":d==std::abs(r.pos[r.car]-r.floor)?L"同距，梯号较大":L"距离更远",16,color);
+    }
+    a.label(48,631,855,r.car==-2?L"已有未满载电梯以此层为目标，或按当前方向判断可以顺路接人。":
+        r.car<0?L"空闲梯和空载返程梯均不可用，下一秒重新检查仍亮着的呼叫。":
+        L"先看可用车辆，再比较层距。同距先取小编号，派出后本秒不能再选。",17,ink);
+    a.label(48,684,866,L"左表为选车前的位置。右侧按楼层由低到高排列，同层先上后下。",16,muted);
+    a.label(980,134,419,L"本秒呼叫   "+num(j+1)+L" / "+num(n)+L"       点行暂停查看",18,ink,true);
+    int sum=0,sent=0;
+    for(int k=0;k<n;k++){
+        auto& s=log.steps[k];
+        int d=s.car<0?0:std::abs(s.pos[s.car]-s.floor);
+        if(s.car>=0){sum+=d;sent++;}
+        if(k/5!=j/5)continue;
+        S why=s.car==-2?L"已覆盖":s.car<0?L"暂无可派车":lift(s.car)+L"    "+num(d)+L" 层";
+        button(a,982,169+44*(k%5),410,num(k+1)+L"      "+floorText(s.floor)+(s.dir==DIR_UP?L" ↑":L" ↓")+L"       "+why,Choose,k,j==k);
+    }
+    a.label(983,421,418,L"新派 "+num(sent)+L" 单    派单层距合计 "+num(sum)+L" 层",18,gold,true);
+    a.stroke(982,459,1394,459,line);
+    summary(a,983,505,f);
+    button(a,982,683,194,L"上一请求",Walk,-1);
+    button(a,1194,683,194,L"下一请求",Walk,1);
+}
+void Monitor::summary(Canvas& a,int x,int y,const Frame& f){
+    a.label(x,y,415,L"截至第 "+num(f.t)+L" 秒   /   运行实测",16,muted);
+    a.label(x,y+44,415,L"全员累计等待    "+to_wstring(f.log.wait)+L" 人秒",19,ink,true);
+    a.label(x,y+86,415,L"空载跨层    "+to_wstring(f.log.empty)+L" 层     超时    "+num(f.lost)+L" 人",17,cyan);
+}
 void Monitor::draw(Graphics& g) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
@@ -660,3 +721,4 @@ void Visualizer2D::run(Simulator& sim) {
     }
     GdiplusShutdown(token);
 }
+

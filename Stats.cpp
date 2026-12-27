@@ -1,4 +1,5 @@
 #include "Stats.h"
+#include "Simulator.h"
 #include <iostream>
 #include <iomanip>
 
