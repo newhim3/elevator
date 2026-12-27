@@ -19,13 +19,13 @@ private:
     int totalTimeout;                   // 累计等待超过 T 秒放弃的人数
 
     // 判断“第 f 层、reqDir 方向”的呼梯，是否已经有未满载电梯管了
-    bool isFloorCovered(int f, Direction reqDir) const;
+    bool isFloorCovered(int f,Direction reqDir) const;
 
     // 扫描 1~14 层，给没人管的呼梯楼层派一部最近的空闲电梯
     void dispatchElevators();
 
 public:
-    Simulator(int maxWaitT = 60);       // 默认最大等待时间 T = 60 秒
+    Simulator(int maxWaitT=60);       // 默认最大等待时间 T = 60 秒
 
     // 1. 参数设置与数据装填
     void setMaxWaitTime(int t);

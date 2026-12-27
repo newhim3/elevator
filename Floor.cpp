@@ -21,7 +21,7 @@ int Floor::removeTimeout(int now,int maxWaitTime){ //传当前时刻
         upQueue.pop(tmp);
         timeoutCount++;
     }
-    while(!downQueue.empty() && (now-downQueue.getFront().arriveTime>maxWaitTime)){
+    while(!downQueue.empty()&&(now-downQueue.getFront().arriveTime>maxWaitTime)){
         downQueue.pop(tmp);
         timeoutCount++;
     }
@@ -36,7 +36,7 @@ bool Floor::hasWaiting(Direction dir) const{
     return false;
 }
 
-bool Floor::popPassenger(Direction dir, Passenger& out) {
+bool Floor::popPassenger(Direction dir,Passenger& out){
     if(dir==DIR_UP){return upQueue.pop(out);}       // 从上行队头出队，装进 out,上电梯
     if(dir==DIR_DOWN){return downQueue.pop(out);}   // 从下行队头出队，装进 out，上电梯
     return false;

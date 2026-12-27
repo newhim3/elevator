@@ -10,7 +10,7 @@ int main(){
     GdiplusStartupInput input;
     ULONG_PTR token;
     GdiplusStartup(&token,&input,nullptr);
-    for (int round=0;round<2;round++){
+    for(int round=0;round<2;round++){
         Simulator sim;
         DataManager d;
         int good,bad;
@@ -32,11 +32,11 @@ int main(){
         };
         key(VK_SPACE);assert(m.paused);
         for(int i=0;i<26;i++) key('S');
-        click(739,447);assert(m.focus.mode==SelectFloor && m.focus.value==8 && m.focus.filter==1);
-        click(1030,450);assert(m.focus.mode==Person && m.focus.value==202);
-        key(VK_LEFT);assert(m.data.view().t==25 && sim.getTime()==27);
+        click(739,447);assert(m.focus.mode==SelectFloor&&m.focus.value==8&&m.focus.filter==1);
+        click(1030,450);assert(m.focus.mode==Person&&m.focus.value==202);
+        key(VK_LEFT);assert(m.data.view().t==25&&sim.getTime()==27);
         key(VK_END);assert(m.data.live()&&!m.paused);
-        click(615,365);assert(m.focus.mode==SelectCar && m.focus.value==3);
+        click(615,365);assert(m.focus.mode==SelectCar&&m.focus.value==3);
         click(1301,480);assert(m.focus.filter==1);
         click(1301,714);assert(!m.focus.filter);
         click(1055,810);assert(m.speed==10);

@@ -13,8 +13,8 @@ Elevator::Elevator(int id){
 }
 void Elevator::setId(int id){this->id=id;}
 int Elevator::getId() const{return id;}
-int Elevator::getCurrentFloor()const{return currentFloor; }
-Direction Elevator::getDir() const{return dir; }
+int Elevator::getCurrentFloor()const{return currentFloor;}
+Direction Elevator::getDir() const{return dir;}
 int Elevator::getDispatchTarget() const{return dispatchTarget;}
 int Elevator::getRiderCount() const{return riders.size();}
 int Elevator::getServedCount() const{return servedCount;}
@@ -24,12 +24,12 @@ bool Elevator::isFull() const{
 }
 
 bool Elevator::isIdle() const{
-    return (dir==DIR_IDLE && riders.empty()) && (dispatchTarget==-1);
+    return (dir==DIR_IDLE&&riders.empty())&&(dispatchTarget==-1);
 }
 
 bool Elevator::isAvailableForDispatch() const{
     // 空闲，或者空梯回 1 层待命，都可以被调度器派去接新乘客
-    return isIdle() || isReturningToOne;
+    return isIdle()||isReturningToOne;
 }
 
 void Elevator::assignTarget(int floor){
@@ -72,7 +72,7 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
         isReturningToOne=false;
     }
 
-    if(riders.empty() && dispatchTarget==-1){
+    if(riders.empty()&&dispatchTarget==-1){
         if(floors[currentFloor].hasWaiting(DIR_UP)){
             dir=DIR_UP;
         }else if(floors[currentFloor].hasWaiting(DIR_DOWN)){
@@ -81,10 +81,10 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
             dir=DIR_IDLE;
         }
     }
-    if(dir!=DIR_IDLE && !isFull()){
+    if(dir!=DIR_IDLE&&!isFull()){
         int inCnt=0;
         Passenger p;
-        while(!isFull() && floors[currentFloor].popPassenger(dir, p)){
+        while(!isFull()&&floors[currentFloor].popPassenger(dir,p)){
             p.boardTime=now;
             boardedSeconds+=now-p.arriveTime;
             if(now-p.arriveTime>longest)longest=now-p.arriveTime;
@@ -101,28 +101,28 @@ void Elevator::stepOneSecond(Floor floors[],int now){//每调用一次代表走�
     //阶段三 决定下一秒是走还是发呆
 
     if(!riders.empty()){
-        if(dir==DIR_UP && !riders.hasFloorAbove(currentFloor)){
+        if(dir==DIR_UP&&!riders.hasFloorAbove(currentFloor)){
             dir=DIR_DOWN;
-        }else if(dir==DIR_DOWN && !riders.hasFloorBelow(currentFloor)){
+        }else if(dir==DIR_DOWN&&!riders.hasFloorBelow(currentFloor)){
             dir=DIR_UP;
         }
         idleTimer=0;
         isMoving=true;
         moveTimer=0;
     }
-    else if(dispatchTarget !=-1){
-        dir=(dispatchTarget > currentFloor) ? DIR_UP : DIR_DOWN;
+    else if(dispatchTarget!=-1){
+        dir=(dispatchTarget>currentFloor) ? DIR_UP : DIR_DOWN;
         idleTimer=0;
         isMoving=true;
         moveTimer=0;
     }
     else{
         dir=DIR_IDLE;  // 彻底空闲时方向归零
-        if (currentFloor == 1){
+        if(currentFloor==1){
             idleTimer=0; //已经在 1 楼待命了，不计时，也不会掉到 0 楼
         }else{
             idleTimer++;   // 只有在 2~14 层发呆才 +1 秒
-            if(idleTimer >= MAX_IDLE_TIME){ // 发呆满 10 秒，自动回 1 层
+            if(idleTimer>=MAX_IDLE_TIME){ // 发呆满 10 秒，自动回 1 层
                 dispatchTarget=1;
                 isReturningToOne=true;
                 dir=DIR_DOWN;
