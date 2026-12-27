@@ -84,11 +84,14 @@ bool Simulator::isFloorCovered(int f,Direction reqDir) const{
 
 //排电梯算法
 void Simulator::dispatchElevators(){
+    // 新的一秒，即使没有呼叫也不能沿用上一次的派单。
+    metrics.when=currentTime;
+    metrics.steps.clear();
     for(int f=1;f<=MAX_FLOOR;f++){
         Direction dirs[2]={DIR_UP,DIR_DOWN};
         for(Direction reqDir:dirs){
             if(!floors[f].hasWaiting(reqDir)) continue;
-            if(isFloorCovered(f,reqDir)) continue;
+            bool covered=isFloorCovered(f,reqDir);
             GreedyStep row{};
             row.floor=f;row.dir=reqDir;
             int bestIdx=-1;
@@ -106,10 +109,10 @@ void Simulator::dispatchElevators(){
                 }
             }//找最近可调度的电梯
 
-            if(bestIdx!=-1){
-                if(metrics.when!=currentTime){metrics.when=currentTime;metrics.steps.clear();}
-                row.car=bestIdx;
-                metrics.steps.push_back(row);
+            // -2 表示已覆盖，-1 表示未覆盖且无车可派。
+            row.car=covered?-2:bestIdx;
+            metrics.steps.push_back(row);
+            if(!covered && bestIdx!=-1){
                 elevators[bestIdx].assignTarget(f);
             }
         }

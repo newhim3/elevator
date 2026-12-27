@@ -1,4 +1,4 @@
-#include "../MonitorHistory.h"
+#include "../Visualizer2D.h"
 #include "../DataManager.h"
 #include <cassert>
 #include <iostream>
