@@ -126,9 +126,17 @@ void Simulator::dispatchMatching() {
         g.floor[g.count] = f;
 
         /*
-        g.count=2;
+        扫到五楼，和贪心不同，先保存
         g.floor[0]=5;
+        g.up[0]=false;
+        g.down[0]=true;
+        g.count=1;
+
+        扫到七楼，
         g.floor[1]=7;
+        g.up[1]=false;
+        g.down[1]=true;
+        g.count=2;
         */
         g.up[g.count] = up;
         g.down[g.count] = down;

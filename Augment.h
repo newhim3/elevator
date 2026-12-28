@@ -81,7 +81,7 @@ inline bool better(const Path& a, const Path& b) {
     int last = -1, carA = M, carB = M;
     for (int i = M - 1; i >= 0; --i) {
         int x = a.after[i], y = b.after[i];
-        if ((x < 0) != (y < 0)) return x < 0; //
+        if ((x < 0) != (y < 0)) return x < 0; //x<0表示A没有使用当前电梯
         if (x == y) continue;
         if (x > last) last = x;
         if (y > last) last = y;
@@ -165,9 +165,10 @@ inline void solve(const Graph& g, int match[], Trace* trace = nullptr) {
         for (int j = 0; j < g.count; j++) {
             if (!matched[j]) search.dfs(j, 0);//当前请求未匹配的话
         }
-        if (search.best.length == 0) break;
+        if (search.best.length == 0) break; //找不到任何增广路径，结束搜索
         for (int i = 0; i < M; i++)
-            match[i] = search.best.after[i];
+            match[i] = search.best.after[i];  //正式更新匹配
+        
         // 保存本轮结果，供可视化逐步回放。
         if (trace) {
             search.best.candidates = search.candidates;
@@ -176,4 +177,24 @@ inline void solve(const Graph& g, int match[], Trace* trace = nullptr) {
         }
     }
 }
-}
+} // namespace augment
+/*
+dfs(7楼)
+│
+├── 尝试1号梯（费用+1）
+│   │
+│   ├── 撤销5楼→1号梯（费用-1）
+│   │
+│   └── dfs(5楼)
+│       │
+│       ├── 2号梯（+4）→ 总净增4 → 保存 → 回溯
+│       ├── 3号梯（+4）→ 总净增4 → 比较 → 回溯
+│       └── 4号梯（+4）→ 总净增4 → 比较 → 回溯
+│
+├── 回溯，恢复5楼与1号梯的匹配
+│
+├── 尝试2号梯 → 总净增6 → 比较 → 回溯
+├── 尝试3号梯 → 总净增6 → 比较 → 回溯
+└── 尝试4号梯 → 总净增6 → 比较 → 回溯
+
+*/

@@ -2,10 +2,11 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "type": "process",
+            "type": "cppbuild",
             "label": "C/C++: g++.exe 生成电梯项目",
-            "command": "g++.exe",
+            "command": "D:/mingw64/bin/g++.exe",
             "args": [
+                "-BD:/mingw64/bin/",
                 "-fdiagnostics-color=always",
                 "-D_WIN32_WINNT=0x0601",
                 "-static",
