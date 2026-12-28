@@ -13,10 +13,10 @@ Simulator::Simulator(int maxWaitT){
         elevators[i].setId(i);
     }
 }
-void Simulator::setMaxWaitTime(int t) {
-    maxWaitTime = t;
+void Simulator::setMaxWaitTime(int t){
+    maxWaitTime=t;
 }
-void Simulator::addPassenger(const Passenger& p) {
+void Simulator::addPassenger(const Passenger& p){
     pendingList.insertByTime(p);
 }
 
@@ -34,7 +34,7 @@ void Simulator::tick(){
     metrics.wait+=metrics.queue;
     metrics.queue=metrics.served=metrics.boarded=0;metrics.sum=0;
     Passenger p;
-    while(!pendingList.empty() && pendingList.front().arriveTime <=currentTime){
+    while(!pendingList.empty()&&pendingList.front().arriveTime<=currentTime){
         pendingList.popFront(p);
         p.state=P_WAITING;
         floors[p.startFloor].addPassenger(p);
@@ -76,8 +76,8 @@ bool Simulator::isFloorCovered(int f,Direction reqDir) const{
         } //已经有电梯领了
 
         if(e.getDir()==reqDir){
-            if (reqDir == DIR_UP && e.getCurrentFloor() <= f) return true;
-            if (reqDir == DIR_DOWN && e.getCurrentFloor() >= f) return true;
+            if(reqDir==DIR_UP&&e.getCurrentFloor()<=f) return true;
+            if(reqDir==DIR_DOWN&&e.getCurrentFloor()>=f) return true;
         }
     }
     return false;
@@ -119,7 +119,7 @@ void Simulator::dispatchElevators(){
             // -2 表示已覆盖，-1 表示未覆盖且无车可派。
             row.car=covered?-2:bestIdx;
             metrics.steps.push_back(row);
-            if(!covered && bestIdx!=-1){
+            if(!covered&&bestIdx!=-1){
                 elevators[bestIdx].assignTarget(f);
             }
             //把最佳的电梯派去执行去f楼的请求
@@ -133,7 +133,7 @@ bool Simulator::isFinished() const{
 
     //还有任何一层楼有人在排队 没结束
     for(int f=1;f<=MAX_FLOOR;f++){
-        if(floors[f].getUpCount()>0 || floors[f].getDownCount()>0){
+        if(floors[f].getUpCount()>0||floors[f].getDownCount()>0){
             return false;
         }
     }
@@ -147,10 +147,10 @@ bool Simulator::isFinished() const{
     return true;
 }
 
-int Simulator::getTime() const { return currentTime; }
-int Simulator::getMaxWaitTime() const { return maxWaitTime; }
-int Simulator::getTotalArrived() const { return totalArrived; }
-int Simulator::getTotalTimeout() const { return totalTimeout; }
-int Simulator::getPendingCount() const { return pendingList.size(); }
-const Elevator& Simulator::getElevator(int index) const { return elevators[index]; }
-const Floor& Simulator::getFloor(int floorNum) const { return floors[floorNum]; }
+int Simulator::getTime() const {return currentTime;}
+int Simulator::getMaxWaitTime() const {return maxWaitTime;}
+int Simulator::getTotalArrived() const {return totalArrived;}
+int Simulator::getTotalTimeout() const {return totalTimeout;}
+int Simulator::getPendingCount() const {return pendingList.size();}
+const Elevator& Simulator::getElevator(int index) const {return elevators[index];}
+const Floor& Simulator::getFloor(int floorNum) const {return floors[floorNum];}

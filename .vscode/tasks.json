@@ -8,23 +8,24 @@
             "args": [
                 "-fdiagnostics-color=always",
                 "-BD:/mingw64/bin/",
+                "-D_WIN32_WINNT=0x0601",
                 "-static",
                 "-g",
                 "-std=c++17",
-                "${fileDirname}/main.cpp",
-                "${fileDirname}/Elevator.cpp",
-                "${fileDirname}/Floor.cpp",
-                "${fileDirname}/Simulator.cpp",
-                "${fileDirname}/DataManager.cpp",
-                "${fileDirname}/Stats.cpp",
-                "${fileDirname}/Visualizer2D.cpp",
+                "${workspaceFolder}/main.cpp",
+                "${workspaceFolder}/Elevator.cpp",
+                "${workspaceFolder}/Floor.cpp",
+                "${workspaceFolder}/Simulator.cpp",
+                "${workspaceFolder}/DataManager.cpp",
+                "${workspaceFolder}/Stats.cpp",
+                "${workspaceFolder}/Visualizer2D.cpp",
                 "-o",
-                "${fileDirname}/main.exe",
+                "${workspaceFolder}/main.exe",
                 "-lgdiplus",
                 "-lgdi32"
             ],
             "options": {
-                "cwd": "${fileDirname}"
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$gcc"
