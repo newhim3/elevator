@@ -17,15 +17,61 @@ struct Path {
     int before[M], after[M]; // 电梯对应的请求下标，-1 表示未匹配
     // 按递归深度记录新配对的请求和电梯下标。
     int calls[M], cars[M];
-    // length 为路径中新边数，candidates 为本轮候选路径数。
+    // length 为路径中新边数，candidates 为本轮一共发现多少条完整的候选增光路径
     int length, candidates;
     long long delta[3];
+    /*
+        计算规则：
+    净增费用=新增边费用-撤销边费用
+    例如：
+    增加：7楼 → 1号梯，费用1
+    撤销：5楼 → 1号梯，费用1
+    增加：5楼 → 2号梯，费用4
+    最终：
+    Delta C=1-1+4=4
+    所以：
+    delta[0]=4;
+    */
 };
+
+/*
+例如：
+before={0,-1,-1,-1};
+表示：
+电梯	匹配请求
+1号梯	请求0，即5楼
+2号梯	未匹配
+3号梯	未匹配
+4号梯	未匹配
+如果经过一次增广：
+after={1,0,-1,-1};
+表示：
+电梯	匹配请求
+1号梯	请求1，即7楼
+2号梯	请求0，即5楼
+3号梯	未匹配
+4号梯	未匹配
+*/
+
+
 // 每轮只保存最终选中的增广路径。
 struct Trace {
     Path data[M];
     int length;
 };
+
+/*
+Trace
+  │
+  ├── data[0] 第一轮最佳路径
+  ├── data[1] 第二轮最佳路径
+  ├── data[2] 第三轮最佳路径
+  └── data[3] 第四轮最佳路径
+
+| 写法 | 含义 |
+| `path.length` | 当前路径新增了多少条匹配边 |
+| `trace.length` | 一共成功增广了多少轮 |
+*/
 // 逐项比较净增费用，首个不同的分量越小越优。
 inline bool better(const Path& a, const Path& b) {
     if (b.length == 0) return true;
@@ -35,7 +81,7 @@ inline bool better(const Path& a, const Path& b) {
     int last = -1, carA = M, carB = M;
     for (int i = M - 1; i >= 0; --i) {
         int x = a.after[i], y = b.after[i];
-        if ((x < 0) != (y < 0)) return x < 0;
+        if ((x < 0) != (y < 0)) return x < 0; //
         if (x == y) continue;
         if (x > last) last = x;
         if (y > last) last = y;
@@ -49,7 +95,7 @@ inline bool better(const Path& a, const Path& b) {
 }
 // 每轮搜索独立保存试配状态，递归时共用同一份数据。
 struct Search {
-    const Graph& g;
+    const Graph& g;//引用当前二分图
     const int* match; // 本轮开始时各电梯匹配的请求
     bool visited[M] = {};
     Path temp = {};
@@ -95,7 +141,21 @@ inline void solve(const Graph& g, int match[], Trace* trace = nullptr) {
     for (int round = 0; round < M; round++) {
         // 每轮清空访问标记、试配路径、最优路径和候选计数。
         Search search = {g, match};
+        /*
+        search.g           当前二分图
+        search.match       正式匹配数组
+        search.visited     全部false
+        search.temp        清零
+        search.best        清零
+        search.candidates  0
+        */
         bool matched[N] = {};
+        /*
+        | 变量 | 下标 | 内容 |
+        | `match[i]` | 电梯 | 当前电梯负责哪个请求 |
+        | `matched[j]` | 请求 | 当前请求是否已经匹配 |
+        | `visited[i]` | 电梯 | 当前递归路径是否访问过 |
+        */
         for (int i = 0; i < M; i++) {
             search.temp.before[i] = match[i];
             search.temp.after[i] = match[i];
@@ -103,7 +163,7 @@ inline void solve(const Graph& g, int match[], Trace* trace = nullptr) {
         }
         // 所有未匹配请求共同比较，本轮只选一条增广路径。
         for (int j = 0; j < g.count; j++) {
-            if (!matched[j]) search.dfs(j, 0);
+            if (!matched[j]) search.dfs(j, 0);//当前请求未匹配的话
         }
         if (search.best.length == 0) break;
         for (int i = 0; i < M; i++)

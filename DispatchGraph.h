@@ -19,6 +19,11 @@ struct DispatchGraph {
     void solve(Trace* trace=nullptr){
         augment::Graph g = {};
         g.count = count;
+    /*
+    | 变量 | 定义位置 | 类型 | 作用 |
+    | 外层 `g` | Simulator.cpp | `DispatchGraph` | 保存实际电梯调度信息 |
+    | 内层 `g` | DispatchGraph.h | `augment::Graph` | 保存数学意义上的二分图 |
+    */  
         // 矩阵行对应请求，列对应电梯。只允许连接可派电梯，边权为接客距离。
         for (int j = 0; j < count; ++j)
             for (int i = 0; i < ELEVATOR_NUM; ++i) {
@@ -27,6 +32,12 @@ struct DispatchGraph {
             }
         // result[i] 保存电梯对应的请求行号，-1 表示未匹配。
         int result[ELEVATOR_NUM];
+        /*
+        | 参数 | 作用 |
+        | `g` | 刚刚建立的二分图 |
+        | `result` | 用于接收最终匹配结果的数组 |
+        | `trace` | 可选的动画过程记录 |        
+        */
         augment::solve(g, result, trace);
         // 将按车查询的结果转为按请求查询的梯号，并统计匹配数和总距离。
         cost=matched=0;
