@@ -1,78 +1,119 @@
 #pragma once
 #include "Common.h"
-#include <array>
-#include <vector>
-#include <algorithm>
-
-// 两侧的点分别为请求、可派电梯。每辆车只记录它当前匹配的请求。
 namespace augment {
-constexpr int M=ELEVATOR_NUM;
-using Owners=std::array<int,M>;
-using Cost=std::array<long long,3>;
-struct Path {
-    Owners before{},after{},calls{},cars{};
-    int length=0,candidates=0;
-    Cost delta{};
+const int M = ELEVATOR_NUM;
+const int N = 2 * MAX_FLOOR;
+// 边记录是否可用及三个按优先级排列的费用分量。
+struct Edge {
+    bool allowed;
+    long long cost[3];
 };
-using Trace=std::vector<Path>;
-
-// 业务费用相同时保持稳定次序。先选编号较小的车集合，
-// 再从最后一个请求向前比较，优先留空，其次优先较大的梯号。
-inline bool prefer(const Owners& a,const Owners& b){
-    for(int i=M-1;i>=0;--i)
-        if((a[i]<0)!=(b[i]<0))return a[i]<0;
-    int last=-1,va=0,vb=0;
-    for(int i=0;i<M;i++)if(a[i]!=b[i])last=std::max({last,a[i],b[i]});
-    if(last<0)return false;
-    for(int i=0;i<M;i++){
-        if(a[i]==last)va=M-i;
-        if(b[i]==last)vb=M-i;
+struct Graph {
+    int count;
+    // 行对应请求，列对应电梯。
+    Edge edge[N][M];
+};
+struct Path {
+    int before[M], after[M]; // 电梯对应的请求下标，-1 表示未匹配
+    // 按递归深度记录新配对的请求和电梯下标。
+    int calls[M], cars[M];
+    // length 为路径中新边数，candidates 为本轮候选路径数。
+    int length, candidates;
+    long long delta[3];
+};
+// 每轮只保存最终选中的增广路径。
+struct Trace {
+    Path data[M];
+    int length;
+};
+// 逐项比较净增费用，首个不同的分量越小越优。
+inline bool better(const Path& a, const Path& b) {
+    if (b.length == 0) return true;
+    for (int k = 0; k < 3; ++k)
+        if (a.delta[k] != b.delta[k]) return a.delta[k] < b.delta[k];
+    // 费用相同时优先使用小编号梯，再按请求下标从大到小比较分配结果。
+    int last = -1, carA = M, carB = M;
+    for (int i = M - 1; i >= 0; --i) {
+        int x = a.after[i], y = b.after[i];
+        if ((x < 0) != (y < 0)) return x < 0;
+        if (x == y) continue;
+        if (x > last) last = x;
+        if (y > last) last = y;
     }
-    return va<vb;
+    if (last < 0) return false;
+    for (int i = 0; i < M; ++i) {
+        if (a.after[i] == last) carA = i;
+        if (b.after[i] == last) carB = i;
+    }
+    return carA > carB;
 }
-
-// 本题只有四辆车。枚举简单交替路，选择净增费用最小的一条。
-// 禁止重复访问车辆，沿匹配边反向走时扣除旧费用。
-template<class Allowed,class Weight>
-Owners solve(int rows,Allowed allowed,Weight weight,Trace* trace=nullptr){
-    Owners owner;owner.fill(-1);
-    if(trace)trace->clear();
-    for(int k=0;k<M;k++){
-        Path path{},best{};
-        path.before=path.after=owner;
-        bool seen[M]{};
-        int candidates=0;
-        auto dfs=[&](auto&&self,int j,int depth,Cost delta)->void{
-            for(int i=0;i<M;i++){
-                if(seen[i]||!allowed(j,i))continue;
-                int old=owner[i];
-                Cost next=delta,add=weight(j,i);
-                for(int c=0;c<3;c++)next[c]+=add[c];
-                path.calls[depth]=j;path.cars[depth]=i;
-                path.after[i]=j;
-                seen[i]=true;
-                if(old<0){
-                    ++candidates;
-                    if(!best.length||next<best.delta||
-                       (next==best.delta&&prefer(path.after,best.after))){
-                        best=path;best.length=depth+1;best.delta=next;
-                    }
-                }else{
-                    auto sub=weight(old,i);
-                    for(int c=0;c<3;c++)next[c]-=sub[c];
-                    self(self,old,depth+1,next);
-                }
-                seen[i]=false;
-                path.after[i]=old;
+// 每轮搜索独立保存试配状态，递归时共用同一份数据。
+struct Search {
+    const Graph& g;
+    const int* match; // 本轮开始时各电梯匹配的请求
+    bool visited[M] = {};
+    Path temp = {};
+    Path best = {};
+    int candidates = 0;
+    // 为请求 j 找电梯，depth 记录当前路径走到第几步。
+    void dfs(int j, int depth) {
+        for (int i = 0; i < M; i++) {
+            if (!g.edge[j][i].allowed || visited[i]) continue;
+            visited[i] = true;
+            int old = match[i];
+            // 试配新边，记录动画所需的请求和电梯下标。
+            temp.after[i] = j;
+            temp.calls[depth] = j;
+            temp.cars[depth] = i;
+            long long saved[3];
+            for (int k = 0; k < 3; k++) {
+                saved[k] = temp.delta[k];
+                temp.delta[k] += g.edge[j][i].cost[k];
             }
-        };
-        for(int j=0;j<rows;j++)
-            if(std::find(owner.begin(),owner.end(),j)==owner.end())dfs(dfs,j,0,Cost{});
-        if(!best.length)break;
-        owner=best.after;
-        best.candidates=candidates;
-        if(trace)trace->push_back(best);
+            if (old != -1) {
+                // 撤销旧边，递归为原请求找另一部电梯。
+                for (int k = 0; k < 3; k++)
+                    temp.delta[k] -= g.edge[old][i].cost[k];
+                dfs(old, depth + 1);
+            } else {
+                // 到达空闲位置，比较完整路径，继续寻找更优方案。
+                candidates++;
+                temp.length = depth + 1;
+                if (better(temp, best)) best = temp;
+            }
+            // 回溯只恢复试配状态，保留本轮最佳方案。
+            for (int k = 0; k < 3; k++) temp.delta[k] = saved[k];
+            temp.after[i] = old;
+            visited[i] = false;
+        }
     }
-    return owner;
+};
+// match[i] 是电梯 i 对应的请求下标，-1 表示未匹配。
+inline void solve(const Graph& g, int match[], Trace* trace = nullptr) {
+    for (int i = 0; i < M; i++) match[i] = -1;
+    if (trace) trace->length = 0;
+    for (int round = 0; round < M; round++) {
+        // 每轮清空访问标记、试配路径、最优路径和候选计数。
+        Search search = {g, match};
+        bool matched[N] = {};
+        for (int i = 0; i < M; i++) {
+            search.temp.before[i] = match[i];
+            search.temp.after[i] = match[i];
+            if (match[i] != -1) matched[match[i]] = true;
+        }
+        // 所有未匹配请求共同比较，本轮只选一条增广路径。
+        for (int j = 0; j < g.count; j++) {
+            if (!matched[j]) search.dfs(j, 0);
+        }
+        if (search.best.length == 0) break;
+        for (int i = 0; i < M; i++)
+            match[i] = search.best.after[i];
+        // 保存本轮结果，供可视化逐步回放。
+        if (trace) {
+            search.best.candidates = search.candidates;
+            trace->data[round] = search.best;
+            trace->length++;
+        }
+    }
 }
 }

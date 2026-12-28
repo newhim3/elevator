@@ -6,16 +6,17 @@ class Simulator;
 
 // 记录逐层贪心每次写目标前的现场快照（仅用于决策视图展示）
 struct GreedyStep {
-    int floor,car,mask,pos[ELEVATOR_NUM];
+    int floor, car, pos[ELEVATOR_NUM];
+    bool available[ELEVATOR_NUM] = {}; // 本次选择前，各梯是否可派
     Direction dir;
 };
 
 // 运行过程中的统计与遥测数据（只供界面展示和最终报表读取，不干预调度）
 struct Telemetry {
-    long long wait=0,sum=0,empty=0;
-    int queue=0,peak=0,boarded=0,served=0,when=-1;
+    long long wait = 0, sum = 0, empty = 0;
+    int queue = 0, peak = 0, boarded = 0, served = 0, when = -1;
     int on[MAX_FLOOR + 1][2]{}; // t+1, index 1 for up
-    std::vector<GreedyStep>steps;
+    std::vector<GreedyStep> steps;
 };
 
 class Stats {

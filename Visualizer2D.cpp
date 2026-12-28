@@ -12,32 +12,32 @@
 namespace {
 using namespace Gdiplus;
 using namespace monitor;
-using S=std::wstring;
+using S = std::wstring;
 using std::to_wstring;
-constexpr int W=1440,H=840;
-constexpr int bg=0x091322,panel=0x101f32,line=0x253951,ink=0xf1f7ff,
-    muted=0xa1b5cd,cyan=0x53e5dc,blue=0x81baff,gold=0xffbf6a,red=0xff8980,
-    active=0x193e51,soft=0x192e46;
-S num(int v){return to_wstring(v);}
-S pad(int v){return (v<10?L"0":L"")+num(v);}
-S clockText(int t){return pad(t/3600)+L":"+pad(t/60%60)+L":"+pad(t%60);}
-S floorText(int n){return num(n)+L"F";}
-S lift(int i){return num(i+1)+L" 号梯";}
-S state(const Car& c){
-    if(c.returning) return L"回基站";
-    if(!c.dir) return L"待命";
+constexpr int W=1440, H=840;
+constexpr int bg=0x091322, panel=0x101f32, line=0x253951, ink=0xf1f7ff,
+    muted=0xa1b5cd, cyan=0x53e5dc, blue=0x81baff, gold=0xffbf6a, red=0xff8980,
+    active=0x193e51, soft=0x192e46;
+S num(int v) { return to_wstring(v); }
+S pad(int v) { return (v<10?L"0":L"")+num(v); }
+S clockText(int t) { return pad(t/3600)+L":"+pad(t/60%60)+L":"+pad(t%60); }
+S floorText(int n) { return num(n)+L"F"; }
+S lift(int i) { return num(i+1)+L" 号梯"; }
+S state(const Car& c) {
+    if (c.returning) return L"回基站";
+    if (!c.dir) return L"待命";
     return c.dir==DIR_UP ? L"上行" : L"下行";
 }
-int tint(const Car& c){
+int tint(const Car& c) {
     return c.people.size()==MAX_CAPACITY ? gold : c.dir==DIR_UP ? cyan : c.dir==DIR_DOWN ? blue : muted;
 }
-Color col(int c){return Color(0xff000000u | c);}
+Color col(int c) { return Color(0xff000000u | c); }
 struct Canvas {
     Graphics& g;
     FontFamily face{L"Microsoft YaHei UI"};
-    void rect(float x,float y,float w,float h,int c,float r=0){
+    void rect(float x,float y,float w,float h,int c,float r=0) {
         SolidBrush b(col(c));
-        if(!r){g.FillRectangle(&b,x,y,w,h); return;}
+        if (!r) { g.FillRectangle(&b,x,y,w,h); return; }
         GraphicsPath path;
         float d=r*2;
         path.AddArc(x,y,d,d,180,90); path.AddArc(x+w-d,y,d,d,270,90);
@@ -45,41 +45,41 @@ struct Canvas {
         path.CloseFigure();
         g.FillPath(&b,&path);
     }
-    void stroke(float x,float y,float a,float b,int c,float width=1){
+    void stroke(float x,float y,float a,float b,int c,float width=1) {
         Pen p(col(c),width);
         g.DrawLine(&p,x,y,a,b);
     }
-    void dot(float x,float y,float r,int c){
+    void dot(float x,float y,float r,int c) {
         SolidBrush b(col(c));
         g.FillEllipse(&b,x-r,y-r,2*r,2*r);
     }
-    void label(float x,float y,float w,const S& text,int size=16,int color=ink,bool bold=false,bool center=false){
+    void label(float x,float y,float w,const S& text,int size=16,int color=ink,bool bold=false,bool center=false) {
         Font font(&face,float(size),bold?FontStyleBold:FontStyleRegular,UnitPixel);
         SolidBrush b(col(color));
         StringFormat fmt;
         fmt.SetFormatFlags(StringFormatFlagsNoWrap);
         fmt.SetTrimming(StringTrimmingEllipsisCharacter);
         fmt.SetLineAlignment(StringAlignmentCenter);
-        if(center) fmt.SetAlignment(StringAlignmentCenter);
+        if (center) fmt.SetAlignment(StringAlignmentCenter);
         g.DrawString(text.c_str(),-1,&font,RectF(x,y-22,w,44),&fmt,&b);
     }
-    void arrow(float x,float y,int sign,int color){
+    void arrow(float x,float y,int sign,int color) {
         stroke(x,y+7*sign,x,y-7*sign,color,2);
         stroke(x-6,y-sign,x,y-7*sign,color,2);
         stroke(x+6,y-sign,x,y-7*sign,color,2);
     }
 };
-enum Action {None,Inspect,Walk,Choose,Animate,Matrix,Trace,Edge,Batch,Graph,Highlight,SelectCar,SelectFloor,Directory,Person,Back,Rotate,Drive,Filter,Page,
-              Play,Prev,Next,Speed,TimeBar,Live,Exit};
+enum Action { None, Inspect, Walk, Choose, Animate, Matrix, Trace, Edge,  Batch, Graph, Highlight, SelectCar, SelectFloor, Directory, Person, Back, Rotate, Drive, Filter, Page,
+              Play, Prev, Next, Speed, TimeBar, Live, Exit };
 struct Hit {
     int x=0,y=0,w=0,h=0;
     Action act=None;
     int value=0;
-    bool contains(int a,int b) const {return x<=a&&a<x+w&&y<=b&&b<y+h;}
+    bool contains(int a,int b) const { return x<=a && a<x+w && y<=b && b<y+h; }
 };
 struct Selection {
     Action mode=SelectCar;
-    int value=0,page=0,filter=0;
+    int value=0, page=0, filter=0;
 };
 struct Monitor {
     History data;
@@ -88,7 +88,7 @@ struct Monitor {
     double phaseTime=0;
     void greedy(Canvas&);
     void summary(Canvas&,int,int,const Frame&);
-    std::unique_ptr<History>peer;
+    std::unique_ptr<History> peer;
     void duo(Canvas&);
     void traceView(Canvas&);
     const DispatchGraph& decision()const{return peer?peer->view().graph:data.view().graph;}
@@ -103,56 +103,53 @@ struct Monitor {
         data.seek(t);if(peer)peer->seek(t);
     }
     void advance(){data.advance();if(peer)peer->advance();}
-
-    Selection focus,previous;
-    std::vector<Hit>hits;
-    bool paused=false,graph=false;
+    Selection focus, previous;
+    std::vector<Hit> hits;
+    bool paused=false, graph=false;
     int highlight=-1,batch=0;
     void smartView(Canvas& a);
     void graphView(Canvas& a);
     int mx=-1,my=-1,speed=1;
     float angle=0.47f;
     double elapsed=0;
-    explicit Monitor(Simulator& s,Simulator* other=nullptr): data(s){if(other)peer=std::make_unique<History>(*other);}
+    explicit Monitor(Simulator& s,Simulator* other=nullptr): data(s) { if(other)peer=std::make_unique<History>(*other); }
     Hit pick(int x,int y) const {
-        for(auto it=hits.rbegin(); it!=hits.rend(); ++it)
-            if(it->contains(x,y)) return *it;
+        for (auto it=hits.rbegin(); it!=hits.rend(); ++it)
+            if (it->contains(x,y)) return *it;
         return {};
     }
-    bool hot(int x,int y,int w,int h,Action act,int value=0){
+    bool hot(int x,int y,int w,int h,Action act,int value=0) {
         hits.push_back({x,y,w,h,act,value});
         return hits.back().contains(mx,my);
     }
-    void button(Canvas& a,int x,int y,int w,const S& s,Action act,int val=0,bool on=false){
+    void button(Canvas& a,int x,int y,int w,const S& s,Action act,int val=0,bool on=false) {
         bool hover=hot(x,y,w,34,act,val);
         a.rect(x,y,w,34,on?cyan:hover?0x2c4b68:soft,6);
         a.label(x,y+16,w,s,15,on?bg:ink,on,true);
     }
-    void change(Action act,int val=0){
-        if((act==Play||act==Next||act==Prev||act==Live||act==TimeBar)&&!(peer&&graph&&detail==0)){
+    void change(Action act,int val=0) {
+        if((act==Play||act==Next||act==Prev||act==Live||act==TimeBar) && !(peer&&graph&&detail==0)){
             anim=tracing=false;detail=-1;
             edge=highlight=-1;if(peer)graph=false;
             step=0;
         }
-        switch(act){
+        switch(act) {
         case Choose:case Walk: paused=true;
             anim=false;step=std::clamp(act==Choose?val:step+val,0,maxStep());
             highlight=-1;
             break;
         case Inspect:detail=val;graph=true;if(val)paused=true;tracing=val==1;anim=false;step=0;highlight=edge=-1;break;
         case Trace:paused=tracing=true;step=0;anim=false;highlight=edge=-1;break;
-
         case Matrix:tracing=anim=false;highlight=edge=-1;break;
         case Edge:highlight=val/4;edge=val%4;break;
         case Animate:if(step==maxStep())step=0;anim=!anim;phaseTime=0;highlight=-1;break;
-
         case Person:
-            if(focus.mode!=Person) previous=focus;
+            if (focus.mode!=Person) previous=focus;
             focus={Person,val}; break;
         case Back: focus=previous; break;
         case SelectFloor:
             focus={act,val};
-            if(data.view().floors[val].up.empty()&&!data.view().floors[val].down.empty()) focus.filter=1;
+            if(data.view().floors[val].up.empty() && !data.view().floors[val].down.empty()) focus.filter=1;
             break;
         case SelectCar: case Directory: focus={act,val}; break;
         case Page: focus.page=std::max(0,focus.page+val); break;
@@ -162,7 +159,7 @@ struct Monitor {
         case Batch: batch=std::max(0,batch+val);highlight=-1;break;
         case Graph: graph=!graph; highlight=edge=detail=-1;tracing=anim=false;step=0;break;
         case Highlight: edge=-1;highlight=highlight==val?-1:val; break;
-        case Play: step=0;if(!ended()) paused=!paused; break;
+        case Play: step=0;if (!ended()) paused=!paused; break;
         case Prev: step=0;paused=true; elapsed=0; seek(now()-1); break;
         case Next: step=0;paused=true; elapsed=0; advance(); break;
         case Live: step=0;seek(last()); elapsed=0; paused=false; break;
@@ -174,7 +171,7 @@ struct Monitor {
         default: break;
         }
     }
-    void update(double seconds){
+    void update(double seconds) {
         if(anim){
             phaseTime+=seconds;
             if(phaseTime>=1.45){
@@ -184,10 +181,10 @@ struct Monitor {
             }
             return;
         }
-        if(paused||ended()) return;
+        if (paused || ended()) return;
         elapsed+=seconds*speed;
-        while(elapsed>=1&&!ended()){advance(); elapsed-=1;}
-        if(ended()) elapsed=0;
+        while (elapsed>=1 && !ended()) { advance(); elapsed-=1; }
+        if (ended()) elapsed=0;
     }
     float position(const Car& c) const {
         return c.floor+c.dir*(c.move+float(elapsed))/MOVE_TIME;
@@ -200,8 +197,7 @@ struct Monitor {
     void list(Canvas& a,const std::vector<int>& ids,int top,int rows);
     void draw(Graphics& g);
 };
-
-// The rows are captured before each assignTarget(), not reconstructed from final routes.
+// 按本秒的扫描顺序展示各楼层的贪心选择。
 void Monitor::greedy(Canvas& a){
     auto& f=data.view();
     auto& log=f.log;
@@ -224,14 +220,20 @@ void Monitor::greedy(Canvas& a){
     }
     int n=int(log.steps.size()),j=std::clamp(step,0,n-1);
     auto& r=log.steps[j];
-
     a.label(48,209,800,floorText(r.floor)+(r.dir==DIR_UP?L"  ↑    ":L"  ↓    ")+(r.car>=0?L"派给 "+lift(r.car):r.car==-2?S(L"已有车覆盖，跳过"):S(L"暂无可派车，继续等待")),26,gold,true);
     const wchar_t* titles[]={L"电梯",L"位置",L"距离 / 层",L"可派状态",L"本次选择"};
     for(int i=0;i<5;i++)a.label(55+169*i,277,160,titles[i],16,muted);
     for(int i=0;i<4;i++){
         int y=335+69*i,d=std::abs(r.pos[i]-r.floor);
-        bool selected=r.car==i,ok=r.mask&(1<<i),taken=false;
-        for(int k=0;k<j;k++)taken|=log.steps[k].car==i;
+        bool selected = (r.car == i);
+        bool ok = r.available[i];
+        bool taken = false;
+        for (int k = 0; k < j; ++k) {
+            if (log.steps[k].car == i) {
+                taken = true;
+                break;
+            }
+        }
         int color=selected?gold:ok?ink:muted;
         a.rect(42,y-28,875,56,selected?0x403322:bg,8);
         a.label(55,y,155,lift(i),19,color,true);
@@ -265,6 +267,7 @@ void Monitor::summary(Canvas& a,int x,int y,const Frame& f){
     a.label(x,y+44,415,L"全员累计等待    "+to_wstring(f.log.wait)+L" 人秒",19,ink,true);
     a.label(x,y+86,415,L"空载跨层    "+to_wstring(f.log.empty)+L" 层     超时    "+num(f.lost)+L" 人",17,cyan);
 }
+// 同屏对照两种调度策略的运行状态。
 void Monitor::duo(Canvas& a){
     auto& l=data.view();auto& r=peer->view();
     a.rect(0,0,W,770,bg);
@@ -326,17 +329,25 @@ void Monitor::duo(Canvas& a){
         a.label(x+183,709,130,(d[i]>0?S(L"+"):S())+to_wstring(d[i]),27,d[i]>0?cyan:d[i]<0?gold:ink,true);
     }
 }
+S callArrow(const DispatchGraph& graph, int j) {
+    if (graph.up[j] && graph.down[j]) return L"↑↓";
+    if (graph.up[j]) return L"↑";
+    return L"↓";
+}
+// 用派单快照重新求解，回放每轮增广过程。
 void Monitor::traceView(Canvas& a){
     auto g=decision();
     if(g.time<0){a.label(58,190,800,L"尚无派单，请先运行到首次呼叫。",20);return;}
     DispatchGraph::Trace rounds;
     g.solve(&rounds);
-    if(rounds.empty())return;
-    int end=2+3*int(rounds.size()),t=std::min(step,end);
+    if(rounds.length == 0)return;
+    // 先展示顶点和候选边，再逐轮展示寻路、标记和翻转。
+    int end=2+3*int(rounds.length),t=std::min(step,end);
     bool start=t<2,final=t==end;
-    int k=std::clamp((t-2)/3,0,int(rounds.size())-1);
+    int k=std::clamp((t-2)/3,0,int(rounds.length)-1);
     int phase=start?0:final?2:(t-2)%3;
-    const auto& p=rounds[k];
+    const auto& p=rounds.data[k];
+    // 翻转前绘制旧匹配，翻转后绘制新匹配。
     auto& own=phase==2?p.after:p.before;
     int sum=0;
     for(int i=0;i<4;i++)if(own[i]>=0)sum+=g.distance(own[i],i);
@@ -351,7 +362,8 @@ void Monitor::traceView(Canvas& a){
     int pick=highlight>=0&&highlight<g.count?highlight:p.calls[0];
     bool show=!start&&!final&&phase<2;
     for(int pass=0;t&&pass<3;pass++)for(int j=0;j<g.count;j++)for(int i=0;i<4;i++){
-        if(!(g.available&(1<<i)))continue;
+        if(!g.available[i])continue;
+        // 比较前后配对，分别标记新增边和撤销边。
         bool old=own[i]==j;
         bool add=show&&!old&&p.after[i]==j;
         bool drop=show&&old&&p.after[i]!=j;
@@ -366,7 +378,7 @@ void Monitor::traceView(Canvas& a){
         }
     }
     for(int i=0;i<4;i++){
-        int y=left(i);bool ok=g.available&(1<<i);
+        int y=left(i);bool ok=g.available[i];
         a.rect(48,y-32,197,64,soft,8);
         a.label(62,y-11,178,lift(i)+L"   "+floorText(g.position[i]),18,ok?ink:muted,true);
         a.label(62,y+14,179,!ok?L"不可派":own[i]<0?L"未匹配":L"已配 "+floorText(g.floor[own[i]]),15,own[i]<0?muted:gold);
@@ -375,7 +387,7 @@ void Monitor::traceView(Canvas& a){
         int y=right(j);
         bool hover=hot(711,y-12,202,24,Highlight,j);
         a.rect(711,y-12,202,24,j==pick||hover?active:soft,5);
-        a.label(726,y,100,floorText(g.floor[j])+(g.lights[j]==3?L" ↑↓":g.lights[j]==1?L" ↑":L" ↓"),15,j==pick?cyan:ink,true);
+        a.label(726,y,100,floorText(g.floor[j])+(L" " + callArrow(g, j)),15,j==pick?cyan:ink,true);
         for(int i=0;i<4;i++)if(own[i]==j)a.label(815,y,90,lift(i),14,gold,true);
     }
     a.label(48,582,230,L"●   当前配对",16,gold,true);
@@ -385,6 +397,7 @@ void Monitor::traceView(Canvas& a){
     for(int u=0;u<p.length;u++){
         int i=p.cars[u];
         if(u)formula+=L" + ";
+        // 沿增广路径列出新增费用与撤销费用。
         formula+=num(g.distance(p.calls[u],i));
         if(p.before[i]>=0)formula+=L" − "+num(g.distance(p.before[i],i));
     }
@@ -401,11 +414,11 @@ void Monitor::traceView(Canvas& a){
     a.stroke(980,217,1394,217,line);
     if(start){
         a.label(980,259,404,L"点选楼层，核对每条候选边",18,ink,true);
-        for(int i=0;i<4;i++)a.label(980,324+i*53,410,floorText(g.floor[pick])+L"    →    "+lift(i)+L"      "+((g.available&(1<<i))?num(g.distance(pick,i))+L" 层":S(L"不可派")),18,cyan);
+        for(int i=0;i<4;i++)a.label(980,324+i*53,410,floorText(g.floor[pick])+L"    →    "+lift(i)+L"      "+(g.available[i]?num(g.distance(pick,i))+L" 层":S(L"不可派")),18,cyan);
     }else if(final){
         a.label(980,260,410,L"各轮净增层距",18,ink,true);
-        for(int u=0;u<int(rounds.size());u++){
-            auto& q=rounds[u];
+        for(int u=0;u<int(rounds.length);u++){
+            auto& q=rounds.data[u];
             button(a,980,300+u*57,412,L"第 "+num(u+1)+L" 轮     +"+to_wstring(q.delta[0])+L" 层     "+num(q.length-1)+L" 次换配     ›",Choose,3+3*u);
         }
         a.label(980,563,410,L"点任一轮回看翻转前的路径。",16,muted);
@@ -427,7 +440,8 @@ void Monitor::traceView(Canvas& a){
     a.label(980,661,415,L"先使匹配数最多，再使总层距最小。",17,cyan,true);
     a.label(980,705,412,L"快照重演不会改动运行中的目标。",16,muted);
 }
-void Monitor::draw(Graphics& g){
+// 根据当前页面绘制监控界面。
+void Monitor::draw(Graphics& g) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     Canvas a{g};
@@ -442,7 +456,7 @@ void Monitor::draw(Graphics& g){
     const S names[]{L"已到达",L"候梯中",L"乘梯中",L"已送达",L"超时离队",L"未到达"};
     int values[]{f.arrived,f.waiting(),f.riding,f.served,f.lost,f.pending};
     int colors[]{ink,gold,blue,cyan,f.lost?red:ink,muted};
-    for(int i=0;i<6;i++){
+    for (int i=0;i<6;i++) {
         int x=369+i*108;
         a.stroke(x-17,20,x-17,60,line);
         a.label(x,23,99,names[i],14,muted);
@@ -462,9 +476,9 @@ void Monitor::draw(Graphics& g){
     if(peer&&!graph)duo(a);
     else if(graph&&(detail==0||(!peer&&!data.matching()&&data.mode()==8)))greedy(a);
     else if(tracing)traceView(a);
-    else if(graph&&data.mode()>=10)smartView(a);
+    else if(graph && data.mode()>=10)smartView(a);
     else if(graph) graphView(a);
-    else{building(a); inspector(a);}
+    else { building(a); inspector(a); }
     a.rect(0,770,W,70,panel);
     button(a,22,788,93,ended()?L"已结束":paused?L"继续":L"暂停",Play,0,!ended());
     button(a,125,788,81,L"− 1 秒",Prev);
@@ -477,7 +491,7 @@ void Monitor::draw(Graphics& g){
     a.dot(361+dx,804,7,cyan);
     button(a,720,788,94,L"回到实时",Live);
     int x=842;
-    for(int s:{1,2,5,10}){
+    for (int s:{1,2,5,10}) {
         button(a,x,788,57,num(s)+L"×",Speed,s,speed==s); x+=64;
     }
     if(peer)button(a,1107,788,180,graph?L"返回同屏":L"求解演示",graph?Graph:Inspect,1,true);
@@ -486,13 +500,13 @@ void Monitor::draw(Graphics& g){
     else button(a,1107,788,180,graph?L"返回运行总图":L"贪心决策",Graph,0,true);
     button(a,1300,788,118,L"返回菜单",Exit);
 }
-
+// 展示厅外呼叫和预计响应时间。
 void Monitor::smartView(Canvas& a){
     const auto& actual=data.view().smart;
     a.label(44,132,350,L"派梯决策分析",23,ink,true);
     if(!actual){a.label(53,300,780,L"等待首次派单",21,muted);return;}
     const auto& d=*actual;
-    const int count=int(d.calls.size());
+    const int count=int(d.callCount);
     int cars=4;
     auto label=[&](int j){return floorText(d.calls[j].floor)+(d.calls[j].dir==DIR_UP?L" ↑":L" ↓");};
     a.label(391,133,500,d.timed?L"厅灯时限匹配    /    先保达标数，再缩短响应":L"同条件对照    /    最短总 ETA",17,cyan,true);
@@ -504,13 +518,12 @@ void Monitor::smartView(Canvas& a){
         button(a,1187,167,94,L"上一组",Batch,-1);
         button(a,1294,167,94,L"下一组",Batch,1);
     }
-    int idx=highlight<start||highlight>=std::min(start+8,count)?start:highlight;
+    int idx=highlight<start || highlight>=std::min(start+8,count)?start:highlight;
     auto& q=d.calls[idx];
     for(int k=start;k<std::min(count,start+8);k++){
         int j=k,x=980+104*((k-start)%4),y=221+(k-start)/4*42;
         button(a,x,y,96,label(j),Highlight,j,j==idx);
     }
-
     auto cy=[&](int i){return 240+(2*i+1)*376/(2*cars);};
     int shown=std::min(count-start,8);
     auto ry=[&](int k){return 240+(2*(k-start)+1)*376/(2*shown);};
@@ -546,12 +559,11 @@ void Monitor::smartView(Canvas& a){
         a.label(1266,y,130,d.best.owner[i]==idx?L"已匹配":L"—",16,ink);
     }
 }
-
-
-void Monitor::graphView(Canvas& a){
+// 展示请求与电梯之间的匹配关系。
+void Monitor::graphView(Canvas& a) {
     const auto& d=decision();
     a.label(46,132,570,L"二分图派梯    /    最近一次决策",22,ink,true);
-    if(d.time<0){
+    if(d.time<0) {
         a.label(60,350,820,L"尚无派单，等待未覆盖的楼层呼叫",20,muted,false,true);
         return;
     }
@@ -563,28 +575,28 @@ void Monitor::graphView(Canvas& a){
     auto right=[&](int j){return 460+(2*j+1-d.count)*std::min(85,245/d.count);};
     int selection=highlight<d.count?highlight:-1;
     for(int pass=0;pass<2;++pass)
-        for(int j=0;j<d.count;++j) for(int i=0;i<4;++i){
-            if(!(d.available&(1<<i))) continue;
+        for(int j=0;j<d.count;++j) for(int i=0;i<4;++i) {
+            if(!d.available[i]) continue;
             bool chosen=d.owner[j]==i+1;
             if(chosen!=bool(pass)) continue;
-            bool visible=selection<0||j==selection;
+            bool visible=selection<0 || j==selection;
             a.stroke(247,left(i),716,right(j),visible?(chosen?colors[i]:0x37536a):line,visible&&chosen?4:1);
         }
-    for(int i=0;i<4;++i){
-        bool ok=d.available&(1<<i);
+    for(int i=0;i<4;++i) {
+        bool ok=d.available[i];
         int y=left(i);
         a.rect(53,y-38,194,76,ok?soft:bg,8);
         a.label(67,y-12,175,lift(i)+L"    "+floorText(d.position[i]),19,ok?colors[i]:muted,true);
         a.label(67,y+16,170,ok?L"可派梯":L"执行任务中",15,muted);
         if(ok) a.dot(247,y,6,colors[i]);
     }
-    for(int j=0;j<d.count;++j){
-        int y=right(j),k=d.owner[j];
+    for(int j=0;j<d.count;++j) {
+        int y=right(j), k=d.owner[j];
         bool hover=hot(716,y-16,199,32,Highlight,j);
         int color=k?colors[k-1]:muted;
         a.rect(716,y-16,199,32,hover||selection==j?active:soft,6);
         a.dot(716,y,5,color);
-        S arrow=d.lights[j]==3?L"↑↓":d.lights[j]==1?L"↑":L"↓";
+        S arrow=callArrow(d, j);
         a.label(728,y,94,floorText(d.floor[j])+L" "+arrow,16,ink,true);
         a.label(817,y,96,k?lift(k-1):L"待分配",15,color,true);
     }
@@ -592,60 +604,59 @@ void Monitor::graphView(Canvas& a){
     a.label(980,184,425,num(d.matched)+L" 层获派    ·    距离合计 "+num(d.cost)+L" 层",20,cyan,true);
     a.label(980,229,424,L"距离矩阵     /     单位为层，彩色为选中边",15,muted);
     for(int i=0;i<4;i++) a.label(1060+83*i,269,77,lift(i),15,colors[i],true,true);
-    for(int j=0;j<d.count;++j){
+    for(int j=0;j<d.count;++j) {
         int y=299+j*27;
         if(hot(975,y-13,430,26,Highlight,j)||j==selection) a.rect(975,y-13,430,26,active,4);
         a.label(986,y,70,floorText(d.floor[j]),15);
-        for(int i=0;i<4;i++){
+        for(int i=0;i<4;i++) {
             bool chosen=d.owner[j]==i+1;
             if(hot(1060+83*i,y-12,77,25,Edge,4*j+i))a.rect(1060+83*i,y-12,77,25,line,4);
             if(chosen) a.rect(1065+83*i,y-11,67,23,colors[i],5);
-            a.label(1060+83*i,y,77,(d.available&(1<<i))?num(d.distance(j,i)):L"—",15,chosen?bg:muted,chosen,true);
+            a.label(1060+83*i,y,77,d.available[i]?num(d.distance(j,i)):L"—",15,chosen?bg:muted,chosen,true);
         }
     }
     if(edge>=0&&selection>=0){
         int j=selection,i=edge;
-        S why=!(d.available&(1<<i))?L"不可派，未建边":d.owner[j]==i+1?L"已选，属于最优组合":L"未选，需满足整体配对";
+        S why=!d.available[i]?L"不可派，未建边":d.owner[j]==i+1?L"已选，属于最优组合":L"未选，需满足整体配对";
         a.label(977,699,425,lift(i)+L" → "+floorText(d.floor[j])+L"   "+num(d.distance(j,i))+L" 层   "+why,15,gold);
     }else a.label(977,699,425,L"点楼层聚焦，点矩阵数字查看候选边。",15,ink);
     a.label(977,729,425,L"先最大化匹配数量，再最小化总距离。",15,muted);
 }
-
-
-void Monitor::building(Canvas& a){
+// 绘制楼层、候梯乘客和电梯位置。
+void Monitor::building(Canvas& a) {
     auto& f=data.view();
     a.label(30,143,70,L"楼层",16,muted,true,true);
     a.label(706,123,211,L"候梯人数  /  累计使用",16,ink,true,true);
     a.arrow(717,163,1,cyan); a.label(730,162,46,L"上行",14,cyan);
     a.arrow(788,163,-1,blue); a.label(801,162,46,L"下行",14,blue);
     a.label(860,162,55,L"人次",14,muted,false,true);
-    for(int j=MAX_FLOOR;j>=1;--j){
+    for (int j=MAX_FLOOR;j>=1;--j) {
         int y=207+(MAX_FLOOR-j)*40;
         auto& l=f.floors[j];
         bool hi=hot(30,y-19,900,39,SelectFloor,j);
-        if((focus.mode==SelectFloor&&focus.value==j)||(hi&&(mx<100||mx>688)))
+        if ((focus.mode==SelectFloor && focus.value==j) || (hi && (mx<100 || mx>688)))
             a.rect(30,y-19,900,39,active,5);
         a.stroke(34,y-20,926,y-20,line);
         a.label(30,y,70,pad(j)+L"F",16,j==1?cyan:ink,true,true);
-        for(int u=0;u<2;u++){
+        for (int u=0;u<2;u++) {
             int x=739+u*71;
             const auto& q=u?l.down:l.up;
-            if(!q.empty()){
+            if (!q.empty()) {
                 bool urgent=(f.t-data.trip(q.front()).p.arriveTime)*1.0>=0.8*data.limit();
                 a.rect(x-29,y-14,58,28,urgent?0x522e32:u?0x1d3859:0x124247,6);
                 a.label(x-29,y,58,num(q.size()),16,urgent?red:u?blue:cyan,true,true);
-            }else a.label(x-27,y,54,L"–",15,0x607994,false,true);
+            } else a.label(x-27,y,54,L"–",15,0x607994,false,true);
         }
         a.label(853,y,68,num(l.usage),16,l.usage?ink:muted,false,true);
     }
-    for(int i=0;i<ELEVATOR_NUM;i++){
+    for (int i=0;i<ELEVATOR_NUM;i++) {
         const Car& c=f.cars[i];
-        int x=104+148*i,mid=x+70,color=tint(c);
+        int x=104+148*i, mid=x+70, color=tint(c);
         bool hover=hot(x,106,140,639,SelectCar,i);
-        bool on=focus.mode==SelectCar&&focus.value==i;
-        if(focus.mode==Person){
+        bool on=focus.mode==SelectCar && focus.value==i;
+        if (focus.mode==Person) {
             const Trip& p=data.trip(focus.value);
-            on=p.at(f.t)==P_RIDING&&p.car==i;
+            on=p.at(f.t)==P_RIDING && p.car==i;
         }
         a.rect(x,106,140,72,hover||on?active:soft,7);
         if(on) a.rect(x+5,175,130,3,cyan);
@@ -653,25 +664,25 @@ void Monitor::building(Canvas& a){
         a.label(x+75,126,60,state(c),15,color,true,true);
         a.label(x+8,154,125,floorText(c.floor)+L"    "+num(c.people.size())+L" / 12 人",15,muted,false,true);
         a.rect(x,187,140,558,hover||on?0x0a1c2a:0x081522);
-        for(int z:{-54,54}){
+        for (int z:{-54,54}) {
             a.rect(mid+z-2,187,4,558,0x2a4054);
             a.stroke(mid+z,187,mid+z,745,0x486077);
         }
-        for(int j=0;j<14;++j){
+        for(int j=0;j<14;++j) {
             int y=207+j*40;
             for(int z:{-54,54}) a.rect(mid+z-5,y-2,10,4,0x43596d);
             a.stroke(mid-48,y+20,mid+48,y+20,0x172a3f);
         }
         float y=207+(14-position(c))*40;
         for(int z:{-5,0,5}) a.stroke(mid+z,187,mid+z,y-17,0x526b80,1.5f);
-        for(int id:c.people){
+        for (int id:c.people) {
             int sy=207+(14-data.trip(id).p.targetFloor)*40;
             a.rect(mid-65,sy-6,5,12,color,2);
         }
-        if(c.target>0) a.dot(mid+62,207+(14-c.target)*40,4,gold);
+        if (c.target>0) a.dot(mid+62,207+(14-c.target)*40,4,gold);
         a.rect(mid-47,y-18,94,36,color,5);
         a.rect(mid-44,y-15,88,30,0x102939,3);
-        for(int z=0;z<2;z++){
+        for(int z=0;z<2;z++) {
             a.rect(mid-39+14*z,y-11,13,22,0x7993a4);
             a.rect(mid-38+14*z,y-10,10,20,0x456176);
         }
@@ -679,28 +690,27 @@ void Monitor::building(Canvas& a){
         a.label(mid+7,y,37,num(c.people.size()),17,color,true,true);
     }
 }
-
-// 局部坐标 x 为轿厢横向，z 指向开口，y 竖直向上。先绕竖轴转动，再正交投影。
-void Monitor::cutaway(Canvas& a,const Car& c){
+// 轿厢局部坐标中，x 为横向，z 指向开口。
+void Monitor::cutaway(Canvas& a,const Car& c) {
     float co=std::cos(angle),si=std::sin(angle);
-    auto project=[&](float x,float y,float z){
+    auto project=[&](float x,float y,float z) {
         return PointF(1188+x*co+z*si,298+0.43f*(z*co-x*si)-0.90f*y);
     };
-    auto segment=[&](PointF p,PointF q,int color,float weight=1){
+    auto segment=[&](PointF p,PointF q,int color,float weight=1) {
         Pen pen(col(color),weight); a.g.DrawLine(&pen,p,q);
     };
-    auto quad=[&](PointF p,PointF q,PointF r,PointF s,int color){
+    auto quad=[&](PointF p,PointF q,PointF r,PointF s,int color) {
         PointF points[]{p,q,r,s};
         SolidBrush brush(col(color)); a.g.FillPolygon(&brush,points,4);
     };
-    auto box=[&](float x,float y,float z,float w,float h,float d,int top,int front,int side){
+    auto box=[&](float x,float y,float z,float w,float h,float d,int top,int front,int side) {
         float end=si>0 ? x : x+w;
         quad(project(end,y,z),project(end,y+h,z),project(end,y+h,z+d),project(end,y,z+d),side);
         quad(project(x,y,z+d),project(x+w,y,z+d),project(x+w,y+h,z+d),project(x,y+h,z+d),front);
         quad(project(x,y+h,z),project(x+w,y+h,z),project(x+w,y+h,z+d),project(x,y+h,z+d),top);
     };
     a.rect(975,157,426,211,0x091827,9);
-    for(int i=-4;i<=4;i++){
+    for(int i=-4;i<=4;i++) {
         segment(project(i*24,0,-75),project(i*24,0,75),0x1b3446);
         segment(project(-96,0,i*18),project(96,0,i*18),0x1b3446);
     }
@@ -708,25 +718,25 @@ void Monitor::cutaway(Canvas& a,const Car& c){
     for(int i=-1;i<=1;i++) segment(project(36*i,0,-48),project(36*i,0,48),0x3b6078);
     for(int i:{-16,16}) segment(project(-72,0,i),project(72,0,i),0x3b6078);
     box(-76,0,-51,152,88,5,0x9fbfd1,0x345570,0x456b80);
-    for(int x:{-48,-24,0,24,48}) segment(project(x,1,-45),project(x,87,-45),0x52768e);
+    for (int x:{-48,-24,0,24,48}) segment(project(x,1,-45),project(x,87,-45),0x52768e);
     box(-65,77,-45,130,4,2,0xceffff,cyan,blue);
     box(-70,28,-43,140,3,3,ink,0x82a7bd,0x567187);
-    for(int x:{-75,71}){
+    for (int x:{-75,71}) {
         box(x,0,-48,4,98,4,ink,0x6f97b0,0x42657a);
         box(x,89,-48,4,5,97,0x97bccf,0x587a98,0x31506b);
     }
-    struct Body {float depth; PointF foot; int id;};
-    std::vector<Body>bodies;
-    for(int i=0;i<int(c.people.size());i++){
+    struct Body { float depth; PointF foot; int id; };
+    std::vector<Body> bodies;
+    for(int i=0;i<int(c.people.size());i++) {
         auto p=project((i%4-1.5f)*34,0,(i/4-1)*30);
         bodies.push_back({p.Y,p,c.people[i]});
     }
-    std::sort(bodies.begin(),bodies.end(),[](Body l,Body r){return l.depth<r.depth;});
-    for(auto b:bodies){
+    std::sort(bodies.begin(),bodies.end(),[](Body l,Body r) {return l.depth<r.depth;});
+    for (auto b:bodies) {
         float x=b.foot.X,y=b.foot.Y;
         bool over=hot(int(x)-10,int(y)-45,20,45,Person,b.id);
         int color=over?gold:(data.trip(b.id).p.targetFloor>data.trip(b.id).p.startFloor?cyan:blue);
-        for(int dx:{-4,4}){
+        for(int dx:{-4,4}) {
             a.stroke(x+dx,y,x+dx,y-19,0x15273d,5);
             a.stroke(x+dx*2,y-15,x+dx*1.6f,y-27,color,3);
         }
@@ -741,10 +751,9 @@ void Monitor::cutaway(Canvas& a,const Car& c){
     a.label(984,347,100,L"3D 剖视",14,muted);
     a.label(1295,347,104,num(c.people.size())+L" / 12 人",15,tint(c),true,true);
 }
-
-S route(const Passenger& p){return floorText(p.startFloor)+L" → "+floorText(p.targetFloor);}
-S description(const Trip& tr,int t){
-    switch(tr.at(t)){
+S route(const Passenger& p) { return floorText(p.startFloor)+L" → "+floorText(p.targetFloor); }
+S description(const Trip& tr,int t) {
+    switch(tr.at(t)) {
         case P_WAITING:return L"已等 "+num(t-tr.p.arriveTime)+L" s";
         case P_RIDING:return lift(tr.car)+L" · 乘梯";
         case P_TIMEOUT:return L"超时离队";
@@ -752,15 +761,16 @@ S description(const Trip& tr,int t){
         default:return L"未到达";
     }
 }
-void Monitor::list(Canvas& a,const std::vector<int>& ids,int top,int rows){
+// 绘制乘客列表。
+void Monitor::list(Canvas& a,const std::vector<int>& ids,int top,int rows) {
     int t=data.view().t;
     int pages=std::max(1,(int(ids.size())+rows-1)/rows);
     focus.page=std::min(focus.page,pages-1);
-    if(ids.empty()) a.label(977,top+32,420,L"当前没有乘客",17,muted,false,true);
-    for(int i=0;i<rows;i++){
+    if (ids.empty()) a.label(977,top+32,420,L"当前没有乘客",17,muted,false,true);
+    for(int i=0;i<rows;i++) {
         int j=i+rows*focus.page;
-        if(j>=int(ids.size())) break;
-        int id=ids[j],y=top+i*38;
+        if (j>=int(ids.size())) break;
+        int id=ids[j], y=top+i*38;
         const Trip& tr=data.trip(id);
         auto st=tr.at(t);
         int color=st==P_TIMEOUT?red:st==P_WAITING?gold:st==P_RIDING?blue:cyan;
@@ -776,9 +786,9 @@ void Monitor::list(Canvas& a,const std::vector<int>& ids,int top,int rows){
     if(focus.page>0) button(a,1238,706,75,L"上一页",Page,-1);
     if(focus.page+1<pages) button(a,1322,706,75,L"下一页",Page,1);
 }
-
-void Monitor::passenger(Canvas& a){
-    int id=focus.value,t=data.view().t;
+// 展示选中乘客的状态和行程。
+void Monitor::passenger(Canvas& a) {
+    int id=focus.value, t=data.view().t;
     auto& tr=data.trip(id);
     auto& p=tr.p;
     auto st=tr.at(t);
@@ -786,13 +796,13 @@ void Monitor::passenger(Canvas& a){
     a.label(1070,128,326,L"乘客 #"+num(id)+L"  ·  "+description(tr,t),18,ink,true);
     a.rect(976,167,424,96,soft,9);
     a.label(980,202,410,route(p),28,ink,true,true);
-    bool aboard=st==P_RIDING||st==P_FINISHED,end=st==P_FINISHED||st==P_TIMEOUT;
+    bool aboard=st==P_RIDING || st==P_FINISHED, end=st==P_FINISHED || st==P_TIMEOUT;
     int until=end?p.finishTime:t;
     int wait=(aboard?p.boardTime:until)-p.arriveTime;
     S msg=st==P_NOT_ARRIVED?L"此时尚未到达":L"候梯 "+num(wait)+L" 秒   /   乘梯 "+num(aboard?until-p.boardTime:0)+L" 秒";
     a.label(980,242,410,msg,16,cyan,false,true);
     a.label(980,298,402,L"行程记录",18,ink,true);
-    auto event=[&](int y,int when,const S& title,const S& sub,int color){
+    auto event=[&](int y,int when,const S& title,const S& sub,int color) {
         a.dot(997,y,8,panel); a.dot(997,y,5,color);
         a.label(1015,y,245,title,17,color,true);
         a.label(1290,y,105,when<0?L"—":clockText(when),16,muted);
@@ -802,7 +812,7 @@ void Monitor::passenger(Canvas& a){
     event(345,st==P_NOT_ARRIVED?-1:p.arriveTime,L"到达 "+floorText(p.startFloor),
         p.targetFloor>p.startFloor?L"加入上行队列，按到达顺序候梯":L"加入下行队列，按到达顺序候梯",st==P_NOT_ARRIVED?muted:cyan);
     S reason=L"未上梯";
-    if(st==P_WAITING){
+    if (st==P_WAITING) {
         auto& l=data.view().floors[p.startFloor];
         auto& q=p.targetFloor>p.startFloor?l.up:l.down;
         reason=L"队中第 "+num(std::find(q.begin(),q.end(),id)-q.begin()+1)+L" 位，等待上限 "+num(data.limit())+L" 秒";
@@ -817,29 +827,27 @@ void Monitor::passenger(Canvas& a){
     button(a,1268,641,126,L"终点 "+floorText(p.targetFloor),SelectFloor,p.targetFloor);
     button(a,978,702,416,L"查看所有已到达乘客",Directory);
 }
-
-
-// 1:1 曳引示意。轿厢和对重的位移相反，轮缘弧长与绳端位移相等。
-void Monitor::drive(Canvas& a,const Car& c){
+// 按 1 比 1 曳引关系绘制反向运动的轿厢与对重。
+void Monitor::drive(Canvas& a,const Car& c) {
     a.rect(975,157,426,480,0x091827,9);
-    float pos=position(c),travel=(pos-1)*24;
-    float carY=580-travel,weightY=268+travel;
-    for(int x:{1060,1164,1220,1280}){
+    float pos=position(c), travel=(pos-1)*24;
+    float carY=580-travel, weightY=268+travel;
+    for (int x:{1060,1164,1220,1280}) {
         a.rect(x-3,253,6,364,0x354c60);
         a.stroke(x-1,253,x-1,617,0x7792a9);
     }
-    for(int f=1;f<=14;f++){
+    for (int f=1;f<=14;f++) {
         int y=580-(f-1)*24;
         a.label(984,y,56,floorText(f),14,c.floor==f?cyan:muted,c.floor==f,true);
         a.stroke(1040,y,1058,y,line,2);
         a.stroke(1167,y,1217,y,0x1c2c41);
     }
-    for(int x:{1108,1112,1116}){
+    for (int x:{1108,1112,1116}) {
         a.stroke(x,226,x,carY-29,muted,2);
         a.stroke(x+138,226,x+138,weightY-25,muted,2);
     }
     a.rect(1101,212,159,14,0x1b354e,5);
-    for(int x:{1112,1250}){
+    for(int x:{1112,1250}) {
         a.dot(x,226,14,muted); a.dot(x,226,10,line);
         a.dot(x,226,4,ink);
     }
@@ -848,7 +856,7 @@ void Monitor::drive(Canvas& a,const Car& c){
     a.dot(1181,210,43,0x476783);
     a.dot(1181,210,39,0x10243a);
     float theta=travel/43;
-    for(int i=0;i<8;i++){
+    for (int i=0;i<8;i++) {
         float phi=theta+i*0.785398f;
         a.stroke(1181,210,1181+36*std::cos(phi),210+36*std::sin(phi),i?0x60859e:gold,5);
     }
@@ -862,7 +870,7 @@ void Monitor::drive(Canvas& a,const Car& c){
     a.rect(1225,weightY-26,50,52,0x986432,3);
     for(int i=-2;i<=2;i++) a.rect(1229,weightY+i*9-3,42,7,gold,1);
     a.label(1306,weightY,80,L"对重",16,gold,true);
-    if(c.dir){
+    if(c.dir) {
         a.arrow(1192,carY,c.dir,cyan);
         a.arrow(1296,weightY,-c.dir,gold);
     }
@@ -870,16 +878,16 @@ void Monitor::drive(Canvas& a,const Car& c){
     a.label(975,716,235,L"按每层 5 秒同步显示",15,muted);
     button(a,1244,700,152,L"返回轿厢剖视",Drive);
 }
-
-void Monitor::inspector(Canvas& a){
+// 根据选中对象绘制详情面板。
+void Monitor::inspector(Canvas& a) {
     auto& f=data.view();
     int k=focus.value;
-    if(focus.mode==Person){passenger(a); return;}
-    if(focus.mode==SelectCar){
+    if(focus.mode==Person) { passenger(a); return; }
+    if(focus.mode==SelectCar) {
         const Car& c=f.cars[k];
         a.label(974,126,284,lift(k)+L"    "+state(c)+L"  ·  "+floorText(c.floor),21,ink,true);
         button(a,1271,110,128,L"全部乘客  ›",Directory);
-        if(focus.filter){drive(a,c); return;}
+        if (focus.filter) { drive(a,c); return; }
         cutaway(a,c);
         S phase=c.dir?floorText(c.floor)+L" → "+floorText(c.floor+c.dir)+L"   "+num(c.move)+L" / 5 秒":
             c.floor==1?L"基站待命":L"空闲 "+num(c.idle)+L" / 10 秒";
@@ -891,14 +899,14 @@ void Monitor::inspector(Canvas& a){
         a.label(975,478,272,L"轿厢乘客  /  按目的层升序",16,ink,true);
         button(a,1270,460,128,L"曳引机构  ›",Drive);
         list(a,c.people,501,5);
-    }else if(focus.mode==SelectFloor){
+    } else if (focus.mode==SelectFloor) {
         auto& l=f.floors[k];
         a.label(975,126,288,floorText(k)+L"   候梯厅",22,ink,true);
         button(a,1271,110,128,L"全部乘客  ›",Directory);
         a.rect(976,158,424,82,soft,9);
         S names[]={L"上行候梯",L"下行候梯",L"累计人次"};
         int values[]={int(l.up.size()),int(l.down.size()),l.usage};
-        for(int i=0;i<3;i++){
+        for(int i=0;i<3;i++) {
             a.label(978+i*140,180,140,names[i],15,muted,false,true);
             a.label(978+i*140,215,140,num(values[i]),22,i==0?cyan:i==1?blue:ink,true,true);
         }
@@ -916,40 +924,39 @@ void Monitor::inspector(Canvas& a){
         if(width) a.rect(978,341,width,6,width>=333?red:cyan);
         a.label(976,374,426,L"队首先上梯，等候超过 T 秒离队。红色表示已等 ≥ 80%。",14,muted);
         S cover;
-        for(int i=0;i<ELEVATOR_NUM;i++){
+        for(int i=0;i<ELEVATOR_NUM;i++) {
             auto& c=f.cars[i];
-            if(c.people.size()>=MAX_CAPACITY) continue;
+            if (c.people.size()>=MAX_CAPACITY) continue;
             if(c.target==k) cover+=num(i+1)+L" 号指派   ";
             else if(focus.filter?(c.dir==DIR_DOWN&&c.floor>=k):(c.dir==DIR_UP&&c.floor<=k))
                 cover+=num(i+1)+L" 号顺路   ";
         }
         a.label(975,410,428,cover.empty()?L"当前无未满载电梯覆盖该方向":L"覆盖判断   "+cover,15,blue);
         list(a,q,437,7);
-    }else{
+    } else {
         a.label(975,127,260,L"乘客行程",21,ink,true);
         button(a,1271,110,128,L"查看 1 号梯",SelectCar,0);
         S filters[]={L"全部",L"候梯",L"乘梯",L"送达",L"超时"};
         for(int i=0;i<5;i++) button(a,975+86*i,163,78,filters[i],Filter,i,focus.filter==i);
-        std::vector<int>ids;
-        for(int id:data.order){
+        std::vector<int> ids;
+        for(int id:data.order) {
             auto st=data.trip(id).at(f.t);
-            if(st!=P_NOT_ARRIVED&&(!focus.filter||st==focus.filter)) ids.push_back(id);
+            if (st!=P_NOT_ARRIVED && (!focus.filter || st==focus.filter)) ids.push_back(id);
         }
         a.label(976,225,428,L"点击乘客查看候梯、上梯和离开时间",15,muted);
         list(a,ids,247,12);
     }
 }
-
 struct Window {
     Monitor ui;
     ULONGLONG stamp=0;
     float scale=1,dx=0,dy=0;
-    explicit Window(Simulator& sim,Simulator* other=nullptr):ui(sim,other){}
-    void paint(HWND hwnd){
+    explicit Window(Simulator& sim,Simulator* other=nullptr):ui(sim,other) {}
+    void paint(HWND hwnd) {
         PAINTSTRUCT ps;
         HDC dc=BeginPaint(hwnd,&ps);
         RECT r; GetClientRect(hwnd,&r);
-        if(r.right>0&&r.bottom>0){
+        if(r.right>0 && r.bottom>0) {
             scale=std::min(float(r.right)/W,float(r.bottom)/H);
             dx=(r.right-W*scale)/2; dy=(r.bottom-H*scale)/2;
             Bitmap image(r.right,r.bottom,PixelFormat32bppPARGB);
@@ -963,13 +970,13 @@ struct Window {
         }
         EndPaint(hwnd,&ps);
     }
-    static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
+    static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         if(msg==WM_NCCREATE)
             SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
         auto* w=reinterpret_cast<Window*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
         if(!w) return DefWindowProcW(hwnd,msg,wp,lp);
         auto& m=w->ui;
-        switch(msg){
+        switch(msg) {
         case WM_PAINT: w->paint(hwnd); return 0;
         case WM_ERASEBKGND: return 1;
         case WM_GETMINMAXINFO:
@@ -986,15 +993,15 @@ struct Window {
             int y=int((GET_Y_LPARAM(lp)-w->dy)/w->scale);
             Hit hit=m.pick(x,y);
             SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(hit.act?32649:32512)));
-            if(msg==WM_LBUTTONDOWN){
-                if(hit.act==Exit){DestroyWindow(hwnd); return 0;}
+            if(msg==WM_LBUTTONDOWN) {
+                if(hit.act==Exit) {DestroyWindow(hwnd); return 0;}
                 m.change(hit.act,hit.act==TimeBar?x:hit.value);
             }
             m.mx=x; m.my=y;
             break;
         }
         case WM_KEYDOWN:
-            switch(wp){
+            switch(wp) {
             case VK_ESCAPE: DestroyWindow(hwnd); return 0;
             case VK_SPACE: m.change(Play); break;
             case VK_LEFT: m.change(Prev); break;
@@ -1013,8 +1020,7 @@ struct Window {
     }
 };
 }
-
-void Visualizer2D::run(Simulator& sim,Simulator* other){
+void Visualizer2D::run(Simulator& sim,Simulator* other) {
     SetProcessDPIAware();
     GdiplusStartupInput input;
     ULONG_PTR token;
@@ -1027,7 +1033,7 @@ void Visualizer2D::run(Simulator& sim,Simulator* other){
     RegisterClassW(&wc);
     RECT area{};
     SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
-    int width=area.right-area.left,height=area.bottom-area.top;
+    int width=area.right-area.left, height=area.bottom-area.top;
     float scale=std::min({1.25f,(width-32.f)/W,(height-64.f)/H});
     RECT r{0,0,LONG(W*scale),LONG(H*scale)};
     AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
@@ -1035,13 +1041,13 @@ void Visualizer2D::run(Simulator& sim,Simulator* other){
     Window w(sim,other);
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"东北大学  |  电梯群运行监控",WS_OVERLAPPEDWINDOW,
         area.left+(width-ww)/2,area.top+(height-wh)/2,ww,wh,nullptr,nullptr,wc.hInstance,&w);
-    if(hwnd){
+    if(hwnd) {
         ShowWindow(hwnd,SW_SHOW);
         UpdateWindow(hwnd);
         w.stamp=GetTickCount64();
         SetTimer(hwnd,1,33,nullptr);
         MSG msg;
-        while(GetMessageW(&msg,nullptr,0,0)>0){
+        while(GetMessageW(&msg,nullptr,0,0)>0) {
             TranslateMessage(&msg); DispatchMessageW(&msg);
         }
     }

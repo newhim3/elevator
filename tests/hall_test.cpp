@@ -8,12 +8,12 @@
 #include <iostream>
 using namespace hall;
 void search(const Decision& d,int j,Score p,Score& best){
-    if(j==int(d.calls.size())){
+    if(j==int(d.callCount)){
         if(p.better(best,d.timed))best=p;
         return;
     }
     search(d,j+1,p,best);
-    for(int i=0;i<4;i++)if(d.cars[i].ready&&p.owner[i]<0){
+    for(int i=0;i<4;i++)if(d.cars[i].ready && p.owner[i]<0){
         auto next=p;
         next.count++;
         next.timely+=d.margin(j,i)>=0;
@@ -34,7 +34,7 @@ int main(){
     Decision d;
     d.time=60;d.limit=30;d.timed=t%2;
     for(auto& car:d.cars){car.floor=1+rng()%14;car.ready=rng()%3!=0;}
-    for(int j=0;j<(t/2)%10;j++)d.calls.push_back({j+2,int(rng()%60),DIR_DOWN});
+    for(int j=0;j<(t/2)%10;j++)d.calls[d.callCount++] = {j+2,int(rng()%60),DIR_DOWN};
     d.solve();Score p,best;p.count=0;search(d,0,p,best);
     assert(!best.better(d.best,d.timed)&&!d.best.better(best,d.timed));
  }
@@ -59,3 +59,4 @@ int main(){
  GdiplusShutdown(tok);
  std::cout<<"PASS: earliest lamp, reset, 1000 graphs, two UI modes\n";
 }
+

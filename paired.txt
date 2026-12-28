@@ -1,0 +1,15 @@
+20 8 lost=3340 all=93042 avg=15.507 servedAvg=8.60977
+20 9 lost=3173 all=90613 avg=15.1022 servedAvg=8.48249
+20 10 lost=3197 all=93815 avg=15.6358 servedAvg=9.51766
+20 11 lost=3175 all=93166 avg=15.5277 servedAvg=9.37735
+10 v 11 win/tie/loss 21/44/35 different timeouts 48
+30 8 lost=2548 all=122390 avg=20.3983 servedAvg=12.573
+30 9 lost=2388 all=118503 avg=19.7505 servedAvg=12.3131
+30 10 lost=2352 all=121751 avg=20.2918 servedAvg=13.3879
+30 11 lost=2294 all=121091 avg=20.1818 servedAvg=13.4854
+10 v 11 win/tie/loss 26/42/32 different timeouts 50
+60 8 lost=754 all=170665 avg=28.4442 servedAvg=23.765
+60 9 lost=615 all=160908 avg=26.818 servedAvg=22.9142
+60 10 lost=556 all=161012 avg=26.8353 servedAvg=23.3461
+60 11 lost=527 all=159764 avg=26.6273 servedAvg=23.3176
+10 v 11 win/tie/loss 16/56/28 different timeouts 28

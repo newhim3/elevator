@@ -31,8 +31,8 @@ int main(){
     draw(m,k==6?L"trace.png":k==7?L"back.png":k==8?L"result.png":nullptr);}
  assert(!m.anim);click(m,1000,367,Choose);assert(m.step==6);
  DispatchGraph copy=m.decision();DispatchGraph::Trace rounds;copy.solve(&rounds);
- assert(rounds.size()==2&&rounds[0].delta[0]==1&&rounds[1].delta[0]==4);
- assert(rounds[1].length==2&&rounds[1].before[0]==0&&rounds[1].after[0]==1&&rounds[1].after[1]==0);
+ assert(rounds.length==2&&rounds.data[0].delta[0]==1&&rounds.data[1].delta[0]==4);
+ assert(rounds.data[1].length==2&&rounds.data[1].before[0]==0&&rounds.data[1].after[0]==1&&rounds.data[1].after[1]==0);
  click(m,800,135,Action::Matrix);draw(m,nullptr);click(m,1090,299,Edge);draw(m,L"edge.png");
  click(m,1190,802,Graph);m.change(Play);m.update(500);
  assert(m.ended()&&l.readings().wait==(T==60?33:25)&&r.readings().wait==18);
@@ -47,3 +47,4 @@ int main(){
 
  GdiplusShutdown(tok);std::cout<<"verified"<<std::endl;
 }
+
