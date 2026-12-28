@@ -21,7 +21,24 @@ public:
             delete tmp;
         }
     }
-    //按时间上电梯
+
+//等着到点入场的乘客
+    //把带时间排序的有序链表弹出给队列
+    bool popFront(Passenger &out){  
+        if(head->next==nullptr){return false;}
+        Node *tmp=head->next;
+        out=tmp->data;//保存弹出数据,用于插入队列
+        head->next=tmp->next;
+        delete tmp;
+        len--;
+        return true;
+    }
+
+
+
+
+//给候梯的队列的函数
+    // 按到达时间升序插入待到达乘客链表
     void insertByTime(const Passenger &val){
         Node *p=head;
         while(p->next!=nullptr && p->next->data.arriveTime<=val.arriveTime){
@@ -33,6 +50,10 @@ public:
         p->next=node;
         len++;
     }
+
+
+//给电梯中的乘客队列
+
     // 按目标楼层从小到大有序插入（给电梯上客用）
     void insertByFloor(const Passenger &val) {
         Node *p=head;
@@ -45,8 +66,8 @@ public:
         p->next=node;
         len++;
     }
-
-    // 判断梯内有没有乘客要去比 floor 更高的楼层（上行判调头）
+    //电梯判断掉头的问题
+    // 判断梯内有没有乘客要去比 floor 更高的楼层
     bool hasFloorAbove(int floor)const{
         for (Node *p=head->next; p != nullptr; p=p->next) {
             if (p->data.targetFloor>floor) {
@@ -65,16 +86,7 @@ public:
         }
         return false;
     }
-    //把带时间排序的有序链表弹出给队列
-    bool popFront(Passenger &out){  
-        if(head->next==nullptr){return false;}
-        Node *tmp=head->next;
-        out=tmp->data;//保存弹出数据,用于插入队列
-        head->next=tmp->next;
-        delete tmp;
-        len--;
-        return true;
-    }
+
     //让乘客按楼层下电梯
     int removeByFloor(int floor){
         Node* p=head;
@@ -93,6 +105,9 @@ public:
         }
         return count;
     }
+
+
+//主要是datamanger要用的
     // 按编号查找乘客（找到返回指针可直接修改，找不到返回 nullptr）
     Passenger* findById(int id) {
         for (Node* p = head->next; p != nullptr; p = p->next) {
@@ -119,7 +134,7 @@ public:
         return false;
     }
 
-    // 清空所有乘客节点（保留虚拟头节点）
+    // 清空所有乘客节点（重新生成或导入乘客数据前）
     void clear(){
         while (head->next != nullptr) {
             Node* tmp = head->next;
@@ -128,7 +143,7 @@ public:
         }
         len = 0;
     }
-
+//可视化和数据管理要用，方便这个保存、打印、导出和显示乘客信息。
     // 返回第一个真正的乘客节点指针（只读），供外部用普通 for 循环遍历
     const Node* getFirst() const{return head->next;}
     
@@ -136,6 +151,8 @@ public:
     int size() const{return len;}
     const Passenger& front() const{return head->next->data;}
 };
+
+
 
 //链表队列
 class FloorQueue{
