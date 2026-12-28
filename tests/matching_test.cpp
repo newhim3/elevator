@@ -7,7 +7,7 @@
 #include <iostream>
 #include <random>
 // 独立穷举，作为最小代价的对照。
-int oracle(const DispatchGraph& g,int j,int mask,int need) {
+int oracle(const DispatchGraph& g,int j,int mask,int need){
     if(!need) return 0;
     if(g.count-j<need) return 10000;
     int best=oracle(g,j+1,mask,need);
@@ -25,7 +25,7 @@ int main(){
     for(int j=0;j<g.count;j++)g.floor[j]=j+1;
     g.solve();
     int k=std::min(g.count,__builtin_popcount(g.available));
-    assert(g.matched==k && g.cost==oracle(g,0,g.available,k));
+    assert(g.matched==k&&g.cost==oracle(g,0,g.available,k));
     int used=0,cost=0;
     for(int j=0;j<g.count;j++) if(g.owner[j]){
         int i=g.owner[j]-1;
@@ -33,7 +33,7 @@ int main(){
         used|=1<<i;
         cost+=g.distance(j,i);
     }
-    assert(cost==g.cost && __builtin_popcount(used)==k);
+    assert(cost==g.cost&&__builtin_popcount(used)==k);
  }
  GdiplusStartupInput input; ULONG_PTR tok; GdiplusStartup(&tok,&input,nullptr);
  for(int mode:{0,1}){
@@ -53,7 +53,7 @@ int main(){
     }
     m.update(500);
     std::cout<<mode<<" "<<m.data.trip(2).p.boardTime<<" "<<m.data.trip(3).p.boardTime<<" "<<s.getTime()<<std::endl;
-    assert(s.isFinished() && s.getTotalTimeout()==0); assert(m.data.trip(2).p.boardTime==(mode?40:30)); assert(m.data.trip(3).p.boardTime==(mode?30:55));
+    assert(s.isFinished()&&s.getTotalTimeout()==0); assert(m.data.trip(2).p.boardTime==(mode?40:30)); assert(m.data.trip(3).p.boardTime==(mode?30:55));
  }
  GdiplusShutdown(tok);
 }

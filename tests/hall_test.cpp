@@ -13,7 +13,7 @@ void search(const Decision& d,int j,Score p,Score& best){
         return;
     }
     search(d,j+1,p,best);
-    for(int i=0;i<4;i++)if(d.cars[i].ready && p.owner[i]<0){
+    for(int i=0;i<4;i++)if(d.cars[i].ready&&p.owner[i]<0){
         auto next=p;
         next.count++;
         next.timely+=d.margin(j,i)>=0;

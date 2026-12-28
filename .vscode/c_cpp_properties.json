@@ -6,9 +6,7 @@
                 "${workspaceFolder}/**"
             ],
             "defines": [
-                "_DEBUG",
-                "UNICODE",
-                "_UNICODE"
+                "_WIN32_WINNT=0x0601"
             ],
             "compilerPath": "D:/mingw64/bin/g++.exe",
             "cStandard": "gnu17",
