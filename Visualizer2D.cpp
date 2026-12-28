@@ -204,8 +204,15 @@ void Monitor::greedy(Canvas& a){
     for(int i=0;i<5;i++)a.label(55+169*i,277,160,titles[i],16,muted);
     for(int i=0;i<4;i++){
         int y=335+69*i,d=std::abs(r.pos[i]-r.floor);
-        bool selected=r.car==i,ok=r.mask&(1<<i),taken=false;
-        for(int k=0;k<j;k++)taken|=log.steps[k].car==i;
+        bool selected = (r.car == i);
+        bool ok = r.available[i];
+        bool taken = false;
+        for (int k = 0; k < j; ++k) {
+            if (log.steps[k].car == i) {
+                taken = true;
+                break;
+            }
+        }
         int color=selected?gold:ok?ink:muted;
         a.rect(42,y-28,875,56,selected?0x403322:bg,8);
         a.label(55,y,155,lift(i),19,color,true);

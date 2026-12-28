@@ -21,6 +21,7 @@ void Simulator::addPassenger(const Passenger& p) {
 }
 
 //每秒心跳函数
+//metrics是最开始顶上的统计数据
 void Simulator::sampleButtons(){
     for(int f=1;f<=MAX_FLOOR;f++) for(auto dir:{DIR_UP,DIR_DOWN}){
         int& start=metrics.on[f][dir==DIR_UP];
@@ -52,7 +53,7 @@ void Simulator::tick(){
         int from=car.getCurrentFloor();
         bool empty=car.getRiderCount()==0;
         car.stepOneSecond(floors,currentTime);
-        if(empty && car.getCurrentFloor()!=from)++metrics.empty;
+        if(empty && car.getCurrentFloor()!=from)++metrics.empty;//空车跨过一层，空载层数加一
         metrics.served+=car.getServedCount();
         metrics.boarded+=car.getRiderCount()+car.getServedCount();
         metrics.sum+=car.waitSum();
@@ -61,7 +62,7 @@ void Simulator::tick(){
 
     sampleButtons();
     metrics.queue=totalArrived-totalTimeout-metrics.boarded;
-    currentTime++;
+    currentTime++;    
 }
 
 bool Simulator::isFloorCovered(int f,Direction reqDir) const{
@@ -92,22 +93,28 @@ void Simulator::dispatchElevators(){
         for(Direction reqDir:dirs){
             if(!floors[f].hasWaiting(reqDir)) continue;
             bool covered=isFloorCovered(f,reqDir);
-            GreedyStep row{};
+            GreedyStep row{}; //做可视化的现场快照
             row.floor=f;row.dir=reqDir;
             int bestIdx=-1;
             int minDist=999;
-
-            for(int i=0;i<ELEVATOR_NUM;i++){
-                row.pos[i]=elevators[i].getCurrentFloor();
+            
+            // 遍历四部电梯，寻找距离最近的可调度电梯
+            for(int i=0; i<ELEVATOR_NUM; i++){
+            // 暂存当前电梯所在楼层，供可视化回放使用
+                row.pos[i] = elevators[i].getCurrentFloor();
+            // 判断当前电梯是否允许接受新任务
                 if(elevators[i].isAvailableForDispatch()){
-                    row.mask|=1<<i;
-                    int dist=std::abs(elevators[i].getCurrentFloor()-f);
-                    if(dist<minDist){
-                        minDist=dist;
-                        bestIdx=i;
+                    // 记录当前电梯可以参与调度
+                    row.available[i] = true;
+                    // 计算电梯与请求楼层之间的距离
+                    int dist = std::abs(elevators[i].getCurrentFloor()-f);
+                    // 如果当前电梯距离更近
+                    if(dist < minDist){
+                        minDist = dist;  // 更新最小距离
+                        bestIdx = i;     // 记录最优电梯下标
                     }
                 }
-            }//找最近可调度的电梯
+            }
 
             // -2 表示已覆盖，-1 表示未覆盖且无车可派。
             row.car=covered?-2:bestIdx;
@@ -115,6 +122,7 @@ void Simulator::dispatchElevators(){
             if(!covered && bestIdx!=-1){
                 elevators[bestIdx].assignTarget(f);
             }
+            //把最佳的电梯派去执行去f楼的请求
         }
     }
 }

@@ -6,7 +6,8 @@ class Simulator;
 
 // 记录逐层贪心每次写目标前的现场快照（仅用于决策视图展示）
 struct GreedyStep {
-    int floor, car, mask, pos[ELEVATOR_NUM];
+    int floor, car, pos[ELEVATOR_NUM];
+    bool available[ELEVATOR_NUM] = {}; // 本次选择前，各梯是否可派
     Direction dir;
 };
 
